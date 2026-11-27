@@ -1,0 +1,9 @@
+{
+  "id": "nurturer",
+  "name": "Nurturer",
+  "version": "1.0.0",
+  "minAppVersion": "1.5.7",
+  "description": "A lightweight nutrition tracking plugin",
+  "author": "",
+  "isDesktopOnly": false
+}

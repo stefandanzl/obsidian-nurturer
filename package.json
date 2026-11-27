@@ -1,0 +1,21 @@
+{
+	"name": "nurturer",
+	"version": "1.0.0",
+	"description": "A lightweight Obsidian plugin for nutrition tracking",
+	"main": "main.js",
+	"scripts": {
+		"dev": "node esbuild.config.mjs",
+		"typecheck": "tsc --project tsconfig.check.json",
+		"build": "npm run typecheck && node esbuild.config.mjs production"
+	},
+	"keywords": [],
+	"author": "",
+	"license": "MIT",
+	"devDependencies": {
+		"esbuild": "^0.28.1",
+		"typescript": "^5.9.3"
+	},
+	"dependencies": {
+		"obsidian": "latest"
+	}
+}
