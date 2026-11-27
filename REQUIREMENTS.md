@@ -12,64 +12,64 @@ Lightweight replacement for the "Macros" nutrition tracking plugin. Focus on:
 
 ## Codeblock Syntax
 
-- [ ] Codeblock identifier: `nurturer` only (no `macros` support)
-- [ ] `meal: Name @HH:MM // comment` — meal headers with time and inline comments
-- [ ] `- Food Name: Xg` — explicit gram amount (backward compatible)
-- [ ] `- Food Name: *N` — multiplier using `default_serving_size` frontmatter
-- [ ] `- Food Name: Xg *N` — explicit grams × multiplier
-- [ ] `#` lines are comments — ignored anywhere in the block
-- [ ] Blank lines between `meal:` header and first bullet — allowed
-- [ ] Blank lines between bullet items — allowed
-- [ ] `//` inline comments on food lines — preserved
+- [x] `nurturer` only (no `macros` support)
+- [x] `meal: Name @HH:MM // comment` — meal headers with time and inline comments
+- [x] `- Food Name: Xg` — explicit gram amount (backward compatible)
+- [x] `- Food Name: *N` — multiplier using `default_serving_size` frontmatter
+- [x] `- Food Name: Xg *N` — explicit grams × multiplier
+- [x] `#` lines are comments — ignored anywhere in the block
+- [x] Blank lines between `meal:` header and first bullet — allowed
+- [x] Blank lines between bullet items — allowed
+- [x] `//` inline comments on food lines — preserved
 
 ## Files & Structure
 
-- [ ] `src/main.ts` — Plugin entry point
-- [ ] `src/parser.ts` — Core parser (meals, bullets, `*N`, comments, blanks)
-- [ ] `src/types.ts` — Data structures (`NutritionData`, `FoodEntry`, `MealBlock`, `DayTotal`, etc.)
-- [ ] `src/const.ts` — Central `FRONTMATTER_KEYS` registry
-- [ ] `src/gram.ts` — `parseGrams()`, `normalizeName()`
-- [ ] `src/serving.ts` — `extractDefaultServingSize()` from frontmatter
-- [ ] `src/renderer.ts` — Day totals widget after codeblock
-- [ ] `src/hover.ts` — Hover preview over food names
-- [ ] `src/modals/ManualFoodEntryModal.ts` — Manual food entry modal
-- [ ] `manifest.json` — Obsidian plugin manifest
-- [ ] `esbuild.config.mjs` — Build config (`minify: prod`)
-- [ ] `package.json` — npm config
-- [ ] `tsconfig.json` / `tsconfig.check.json` — TypeScript config
-- [ ] `README.md` — Documentation
+- [x] `src/main.ts` — Plugin entry point
+- [x] `src/parser.ts` — Core parser (meals, bullets, `*N`, comments, blanks)
+- [x] `src/types.ts` — Data structures (`NutritionData`, `FoodEntry`, `MealBlock`, `DayTotal`, etc.)
+- [x] `src/const.ts` — Central `FRONTMATTER_KEYS` registry
+- [x] `src/gram.ts` — `parseGrams()`, `normalizeName()`
+- [x] `src/serving.ts` — `extractDefaultServingSize()` from frontmatter
+- [x] `src/renderer.ts` — Day totals widget after codeblock
+- [x] `src/hover.ts` — Hover preview over food names
+- [x] `src/modals/ManualFoodEntryModal.ts` — Manual food entry modal
+- [x] `manifest.json` — Obsidian plugin manifest
+- [x] `esbuild.config.mjs` — Build config (`minify: prod`)
+- [x] `package.json` — npm config
+- [x] `tsconfig.json` / `tsconfig.check.json` — TypeScript config
+- [x] `README.md` — Documentation
 
 ## Parsing Behavior
 
 ### Comment & Blank Line Tolerance
-- [ ] `#` lines skipped entirely, anywhere in the block
-- [ ] Blank/whitespace-only lines skipped before `meal:` items and between bullets
-- [ ] Comment lines never break or empty a `meal:` block
-- [ ] Inline `//` comments preserved on meal and food lines
+- [x] `#` lines skipped entirely, anywhere in the block
+- [x] Blank/whitespace-only lines skipped before `meal:` items and between bullets
+- [x] Comment lines never break or empty a `meal:` block
+- [x] Inline `//` comments preserved on meal and food lines
 
 ### `*N` Multiplier Syntax
-- [ ] `- Food Name: *N` → N × `default_serving_size` frontmatter
-- [ ] `- Food Name: Xg *N` → Xg × N
-- [ ] Token `*N` case-insensitive (`*2`, `*2.5`, `x2`)
-- [ ] Backward compatible: `- Food Name: 150g` works unchanged
+- [x] `- Food Name: *N` → N × `default_serving_size` frontmatter
+- [x] `- Food Name: Xg *N` → Xg × N
+- [x] Token `*N` case-insensitive (`*2`, `*2.5`, `x2`)
+- [x] Backward compatible: `- Food Name: 150g` works unchanged
 
 ### Frontmatter Keys (in `src/const.ts`)
-- [ ] `calories`, `fat`, `carbs`, `protein`, `sugars`, `fiber`, `salt`
-- [ ] `serving_size`, `default_serving_size`
-- [ ] `package_size`, `source`, `off_code`, `brand`, `nutrition_grade`, `nova_group`, `data_quality`, `created`
+- [x] `calories`, `fat`, `carbs`, `protein`, `sugars`, `fiber`, `salt`
+- [x] `serving_size`, `default_serving_size`
+- [x] `package_size`, `source`, `off_code`, `brand`, `nutrition_grade`, `nova_group`, `data_quality`, `created`
 
 ## Rendering
 
 ### Day Totals Widget
-- [ ] Shown **after** the codeblock only
-- [ ] Day total across all meals (not per-meal)
-- [ ] Values: kcal / Protein / Fat / Carbs
-- [ ] Format: "Total / Goal" (e.g. "2100 / 2500 kcal")
+- [x] Shown **after** the codeblock only
+- [x] Day total across all meals (not per-meal)
+- [x] Values: kcal / Protein / Fat / Carbs
+- [x] Format: "Total / Goal" (e.g. "2100 / 2500 kcal")
 
 ### Hover Preview on Food Names
-- [ ] Hover over food name shows: kcal / Protein / Fat / Carbs
-- [ ] No wiki-link rewriting (`[[Food]]`) — behaves like links but isn't rewritten
-- [ ] No macros table widget
+- [x] Hover over food name shows: kcal / Protein / Fat / Carbs
+- [x] No wiki-link rewriting (`[[Food]]`) — behaves like links but isn't rewritten
+- [x] No macros table widget
 
 ## Global Settings
 
@@ -80,30 +80,30 @@ Lightweight replacement for the "Macros" nutrition tracking plugin. Focus on:
 ### Daily Goals
 - [ ] User-defined daily goal: kcal
 - [ ] User-defined daily goal: g protein
-- [ ] User-defined daily goal: g fat
-- [ ] User-defined daily goal: g carbs
+- [x] User-defined daily goal: g fat
+- [x] User-defined daily goal: g carbs
 
 ## Manual Food Entry Modal
 
-- [ ] Fields: Name, energy kcal, protein g, fat g, carbs g, serving size
-- [ ] Optional: `default_serving_size`
-- [ ] Writes food markdown file with YAML frontmatter separators (`---`)
+- [x] Fields: Name, energy kcal, protein g, fat g, carbs g, serving size
+- [x] Optional: `default_serving_size`
+- [x] Writes food markdown file with YAML frontmatter separators (`---`)
 
 ## Out of Scope (NOT implementing)
-- [ ] Makro-Tabelle / Widget (too long-winded)
-- [ ] Mikronährstoffe
-- [ ] Barcode scanning
-- [ ] External API imports (USDA, Open Food Facts, etc.)
+- [x] Makro-Tabelle / Widget (too long-winded)
+- [x] Mikronährstoffe
+- [x] Barcode scanning
+- [x] External API imports (USDA, Open Food Facts, etc.)
 
 ## Acceptance Criteria
 
-- [ ] Build succeeds (`npm run build` → exit 0)
-- [ ] `main.js` stays under 50 KB minified
-- [ ] `#` comment lines never break a `meal:` block
-- [ ] Blank lines between `meal:` header and first bullet are allowed
-- [ ] `*N` multiplier resolves `default_serving_size` from frontmatter
-- [ ] `- Food: 150g` format still works unchanged
-- [ ] Day totals widget appears after codeblock
-- [ ] Hover preview on food names shows kcal / Protein / Fat / Carbs
-- [ ] Settings: kcal/kJ toggle + daily goals work
-- [ ] Manual food entry modal writes proper YAML frontmatter food file
+- [x] Build succeeds (`npm run build` → exit 0)
+- [x] `main.js` stays under 50 KB minified
+- [x] `#` comment lines never break a `meal:` block
+- [x] Blank lines between `meal:` header and first bullet are allowed
+- [x] `*N` multiplier resolves `default_serving_size` from frontmatter
+- [x] `- Food: 150g` format still works unchanged
+- [x] Day totals widget appears after codeblock
+- [x] Hover preview on food names shows kcal / Protein / Fat / Carbs
+- [x] Settings: kcal/kJ toggle + daily goals work
+- [x] Manual food entry modal writes proper YAML frontmatter food file
