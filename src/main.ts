@@ -121,8 +121,11 @@ export default class NurturerPlugin extends Plugin {
     // Load settings
     await this.loadSettings();
 
+    // const init = () => { /* your code */ };
+    if (this.app.workspace.layoutReady) this.reloadFoodDb();
+    else this.app.workspace.onLayoutReady(() => this.reloadFoodDb());
     // Load food database from configured folder using Obsidian metadata cache
-    await this.reloadFoodDb();
+    //await this.reloadFoodDb();
 
     // Register settings tab
     this.addSettingTab(new NurturerSettingTab(this.app, this));
@@ -257,7 +260,8 @@ export default class NurturerPlugin extends Plugin {
         if (!isInsideNurturerBlock(editor, cursor.line + 1)) return false;
 
         if (checking) {
-          return editor.somethingSelected();
+         // return editor.somethingSelected();
+           return isInsideNurturerBlock(editor, cursor.line + 1);
         }
         const selections = editor.listSelections();
         const ranges = selections.map((s) => ({ anchor: s.anchor, head: s.head }));
@@ -310,18 +314,17 @@ export default class NurturerPlugin extends Plugin {
 
   async reloadFoodDb() {
     const folder = this.settings.foodNotesFolder?.trim();
-    if (!folder) {
       this.foodDb = {};
+    if (!folder) {
       return;
     }
 
-    this.foodDb = {};
     this.existingFoodFiles.clear();
 
-    const normalizedPath = folder.replace(/^\//, '');
-    const folderObj = this.app.vault.getFolderByPath(normalizedPath);
+    const folderObj = this.app.vault.getFolderByPath(folder);
     if (!folderObj) {
-      console.log('Nurturer: Folder not found:', normalizedPath);
+      console.log('Nurturer: Folder not found:', folder);
+      console.log('Nurturer: Original setting:', this.settings.foodNotesFolder );
       return;
     }
 
