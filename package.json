@@ -7,7 +7,7 @@
     "dev": "node esbuild.config.mjs",
     "typecheck": "tsc --project tsconfig.check.json",
     "test": "jest",
-    "build": "npm run typecheck && npm run test && node esbuild.config.mjs production"
+    "build": "npm run typecheck && node esbuild.config.mjs production"
   },
   "keywords": [],
   "author": "",

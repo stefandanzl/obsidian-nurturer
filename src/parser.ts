@@ -3,6 +3,29 @@ import { extractDefaultServingSize, buildFoodItem } from './serving';
 import { parseGrams } from './gram';
 
 /**
+ * Nutrition data loaded from a food note's frontmatter.
+ */
+export interface FoodFrontmatter {
+  name?: string;
+  calories?: number;
+  protein?: number;
+  carbs?: number;
+  fat?: number;
+  fiber?: number;
+  sugar?: number;
+  saturated_fat?: number;
+  serving_size?: number;
+  [key: string]: unknown;
+}
+
+/**
+ * Lookup table of food items indexed by name (lowercased).
+ */
+export interface FoodDatabase {
+  [key: string]: FoodFrontmatter;
+}
+
+/**
  * Parse a markdown code block (fenced or indented) into NutritionEntry.
  *
  * Supported format:
@@ -16,7 +39,7 @@ import { parseGrams } from './gram';
  *   ```
  *
  * Grammar rules:
- *   - `id:` optional line — used as the entry identifier (no auto date parsing)
+ *   - `id:` optional line — used as the entry identifier (verbatim, no auto date parsing)
  *   - `meal:` header starts a new meal block; supports @HH:MM time and // comments
  *   - Food lines: `- Food Name: Xg` — explicit grams
  *   - `- Food Name: *N` — multiplier using default_serving_size frontmatter
@@ -127,11 +150,13 @@ export function extractId(line: string): string | null {
  *
  * @param codeBlockText The raw text inside the code block
  * @param frontmatter Optional frontmatter to resolve *N multipliers
+ * @param foodDb Optional food database to look up nutrition data by food name
  * @returns Parsed nutrition entry with meals and day totals
  */
 export function parseMealFoodCodeBlock(
   codeBlockText: string,
   frontmatter?: Record<string, unknown> | null | undefined,
+  foodDb?: FoodDatabase | null | undefined,
 ): NutritionEntry {
   const lines = codeBlockText.split('\n');
   const meals: MealBlock[] = [];
@@ -162,7 +187,15 @@ export function parseMealFoodCodeBlock(
     if (isMealHeader(trimmed)) {
       // Save previous meal if we have items
       if (currentMeal && currentItems.length > 0) {
+        // Aggregate item nutrition into meal totals
         currentMeal.items = currentItems;
+        currentMeal.calories = currentItems.reduce((sum, item) => sum + item.nutrition.calories, 0);
+        currentMeal.protein = currentItems.reduce((sum, item) => sum + item.nutrition.protein, 0);
+        currentMeal.carbs = currentItems.reduce((sum, item) => sum + item.nutrition.carbs, 0);
+        currentMeal.fat = currentItems.reduce((sum, item) => sum + item.nutrition.fat, 0);
+        currentMeal.fiber = currentItems.reduce((sum, item) => sum + item.nutrition.fiber, 0);
+        currentMeal.sugar = currentItems.reduce((sum, item) => sum + item.nutrition.sugar, 0);
+        currentMeal.saturated_fat = currentItems.reduce((sum, item) => sum + item.nutrition.saturated_fat, 0);
         meals.push(currentMeal);
         currentItems = [];
       }
@@ -214,7 +247,7 @@ export function parseMealFoodCodeBlock(
         effectiveGrams = defaultServingSize;
       }
 
-      const foodItem = buildFoodItem(name, {
+      const baseNutrition: NutritionData = {
         calories: 0,
         protein: 0,
         carbs: 0,
@@ -222,7 +255,25 @@ export function parseMealFoodCodeBlock(
         fiber: 0,
         sugar: 0,
         saturated_fat: 0,
-      }, effectiveGrams, 'g');
+      };
+
+      // Try to look up nutrition from food database
+      if (foodDb) {
+        const lookupName = name.toLowerCase();
+        const foodData = foodDb[lookupName];
+        if (foodData) {
+          for (const key of ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar', 'saturated_fat']) {
+            if (foodData[key] !== undefined) {
+              (baseNutrition as any)[key] = foodData[key] as number;
+            }
+          }
+          if (foodData.serving_size !== undefined && !grams) {
+            effectiveGrams = foodData.serving_size as number;
+          }
+        }
+      }
+
+      const foodItem = buildFoodItem(name, baseNutrition, effectiveGrams, 'g');
 
       currentItems.push(foodItem);
       continue;
@@ -235,6 +286,7 @@ export function parseMealFoodCodeBlock(
       const val = parseFloat(nutMatch[2]);
       const lastItem = currentItems[currentItems.length - 1];
       if (key in lastItem.nutrition) {
+        const oldVal = (lastItem.nutrition as any)[key];
         ;(lastItem.nutrition as any)[key] = val;
       }
       continue;
@@ -246,6 +298,13 @@ export function parseMealFoodCodeBlock(
   // Finalize last meal
   if (currentMeal && currentItems.length > 0) {
     currentMeal.items = currentItems;
+    currentMeal.calories = currentItems.reduce((sum, item) => sum + item.nutrition.calories, 0);
+    currentMeal.protein = currentItems.reduce((sum, item) => sum + item.nutrition.protein, 0);
+    currentMeal.carbs = currentItems.reduce((sum, item) => sum + item.nutrition.carbs, 0);
+    currentMeal.fat = currentItems.reduce((sum, item) => sum + item.nutrition.fat, 0);
+    currentMeal.fiber = currentItems.reduce((sum, item) => sum + item.nutrition.fiber, 0);
+    currentMeal.sugar = currentItems.reduce((sum, item) => sum + item.nutrition.sugar, 0);
+    currentMeal.saturated_fat = currentItems.reduce((sum, item) => sum + item.nutrition.saturated_fat, 0);
     meals.push(currentMeal);
   }
 
@@ -253,7 +312,7 @@ export function parseMealFoodCodeBlock(
   const dayTotals = calculateDayTotals(meals);
 
   return {
-    date: entryId ?? new Date().toISOString().split('T')[0],
+    id: entryId ?? new Date().toISOString().split('T')[0],
     meals,
     daily_totals: dayTotals,
   };
@@ -272,7 +331,7 @@ function calculateDayTotals(meals: MealBlock[]): DayTotal {
   const total_saturated_fat = meals.reduce((sum, meal) => sum + meal.saturated_fat, 0);
 
   return {
-    date: entryIdFromMeals(meals),
+    id: entryIdFromMeals(meals),
     meals,
     total_calories,
     total_protein,
@@ -284,7 +343,6 @@ function calculateDayTotals(meals: MealBlock[]): DayTotal {
   };
 
   function entryIdFromMeals(ms: MealBlock[]): string {
-    // Return the entry id from the first meal or today's date
     return ms.length > 0 ? ms[0].header : new Date().toISOString().split('T')[0];
   }
 }

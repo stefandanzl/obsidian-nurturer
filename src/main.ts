@@ -1,5 +1,5 @@
-import { App, Plugin, Notice, Setting, SettingTab, PluginSettingTab, Editor, EditorSuggest } from 'obsidian';
-import { parseMealFoodCodeBlock } from './parser';
+import { App, Plugin, Setting, SettingTab, PluginSettingTab, Editor, EditorSuggest, TFile } from 'obsidian';
+import { parseMealFoodCodeBlock, FoodDatabase } from './parser';
 import { NurturerEditorSuggest } from './completions';
 import {
   NurturerSettings,
@@ -9,144 +9,18 @@ import {
   formatVsGoal,
 } from './settings';
 
-const NURTURER_CSS = `
-/* Nurturer plugin styles — match Obsidian defaults */
-
-.nurturer-day-totals {
-  margin-top: 1rem;
-  padding: 0.75rem 1rem;
-  background: var(--background-secondary);
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 0.5rem;
-  font-size: 0.875rem;
-  line-height: 1.5;
-}
-
-.nurturer-day-totals.nurturer-minimal {
-  margin-top: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  background: transparent;
-  border: none;
-  font-size: 0.8rem;
-}
-
-.nurturer-day-totals-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 0.25rem;
-}
-
-.nurturer-day-totals-row:last-child {
-  margin-bottom: 0;
-}
-
-.nurturer-day-totals-label {
-  color: var(--text-muted);
-  font-weight: 500;
-}
-
-.nurturer-day-totals-calories {
-  font-weight: 600;
-  color: var(--text-normal);
-}
-
-.nurturer-day-totals-macro {
-  color: var(--text-normal);
-}
-
-.nurturer-day-totals-missing .nurturer-day-totals-macro {
-  color: var(--text-muted);
-}
-
-.nurturer-day-totals-missing .nurturer-day-totals-label {
-  color: var(--text-muted);
-}
-
-.nurturer-codeblock-source {
-  white-space: pre-wrap;
-  font-family: var(--code-font, monospace);
-  font-size: var(--code-font-size, 0.9em);
-  background: var(--background-modifier-code);
-  padding: 0.5rem;
-  border-radius: 0.375rem;
-  margin-bottom: 0.5rem;
-}
-
-.manual-food-entry-modal {
-  min-width: 350px;
-}
-
-.manual-food-entry-title {
-  margin-top: 0;
-}
-
-.form-row {
-  margin-bottom: 1rem;
-}
-
-.form-row label {
-  display: block;
-  margin-bottom: 0.25rem;
-  font-weight: 500;
-  color: var(--text-muted);
-}
-
-.form-input {
-  width: 100%;
-  padding: 0.5rem;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 0.375rem;
-  background: var(--background-primary);
-  color: var(--text-normal);
-  font-size: 0.875rem;
-}
-
-.button-container {
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 1rem;
-}
-
-.mod-cta {
-  flex: 1;
-  padding: 0.5rem 1rem;
-  background: var(--interactive-accent);
-  color: var(--text-on-accent);
-  border: none;
-  border-radius: 0.375rem;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.mod-cta:hover {
-  opacity: 0.9;
-}
-
-.mod-muted {
-  flex: 1;
-  padding: 0.5rem 1rem;
-  background: var(--background-secondary);
-  color: var(--text-normal);
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 0.375rem;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.mod-muted:hover {
-  background: var(--background-modifier-hover);
-}
-`;
-
 export default class NurturerPlugin extends Plugin {
   settings: NurturerSettings = DEFAULT_SETTINGS;
+  private foodDb: FoodDatabase = {};
 
   async onload() {
     console.log('NurturerPlugin loaded');
 
     // Load settings
     await this.loadSettings();
+
+    // Load food database from configured folder using Obsidian metadata cache
+    await this.reloadFoodDb();
 
     // Register settings tab
     this.addSettingTab(new NurturerSettingTab(this.app, this));
@@ -160,35 +34,49 @@ export default class NurturerPlugin extends Plugin {
     // Register editor suggest for nurturer codeblocks (dropdown completions)
     this.registerEditorSuggest(new NurturerEditorSuggest(this.app));
 
-    // Register CSS styles
-    this.register(() => {
-      const styleEl = document.createElement('style');
-      styleEl.textContent = NURTURER_CSS;
-      document.head.appendChild(styleEl);
-      return () => styleEl.remove();
-    });
-
     // Register codeblock processor with "nurturer" id
-    // Renders original source + widget below (codeblock stays visible in live preview)
-    this.registerMarkdownCodeBlockProcessor('nurturer', (source, el, ctx) => {
+    // Renders original source with syntax highlighting + widget below (codeblock stays visible in live preview)
+    const nurturerProcessor = this.registerMarkdownCodeBlockProcessor('nurturer', (source, el, ctx) => {
       // Try to read frontmatter from the current file for *N resolution
       const frontmatter = (ctx as any).file?.frontmatter ?? undefined;
 
-      const result = parseMealFoodCodeBlock(source, frontmatter);
+      const result = parseMealFoodCodeBlock(source, frontmatter, this.foodDb);
 
-      // Show a notice with parsed result
-      new Notice(
-        `Parsed ${result.meals.length} meal(s) — Total: ${formatEnergy(
-          result.daily_totals.total_calories,
-          this.settings.energyUnit,
-        )}`,
-      );
+      // Render the original codeblock source with syntax highlighting (stays visible)
+      const pre = el.createEl('pre', { cls: 'nurturer-codeblock-source' });
+      const codeEl = pre.createEl('code');
 
-      // Render the original codeblock source first (so it stays visible)
-      const sourcePre = el.createDiv({ cls: 'nurturer-codeblock-source' });
-      sourcePre.createDiv({ text: source });
+      // Split source into lines and apply syntax highlighting classes
+      const lines = source.split('\n');
+      for (const line of lines) {
+        const lineEl = codeEl.createDiv();
+        const trimmed = line.trim();
 
-      // Render day totals widget with all macros and goal comparison (below codeblock)
+        if (/^id:\s/i.test(trimmed)) {
+          lineEl.createSpan({ text: line, cls: 'nurturer-syntax-id' });
+        } else if (/^meal:\s/i.test(trimmed)) {
+          lineEl.createSpan({ text: line, cls: 'nurturer-syntax-meal' });
+        } else if (/^\s*\/\//.test(trimmed) || /^\s*#/.test(trimmed)) {
+          lineEl.createSpan({ text: line, cls: 'nurturer-syntax-comment' });
+        } else if (/^\s*-\s/i.test(trimmed)) {
+          // Food line - highlight name only
+          const nameMatch = line.match(/^-\s+([^:]+?)(?:\s*:|$)/);
+          if (nameMatch) {
+            const nameStart = line.indexOf(nameMatch[1]);
+            lineEl.createSpan({ text: line.slice(0, nameStart) });        // "- " prefix
+            lineEl.createSpan({ text: nameMatch[1], cls: 'nurturer-syntax-food' });  // Food name
+            lineEl.createSpan({ text: line.slice(nameStart + nameMatch[1].length) });  // Rest: ": 150g"
+          } else {
+            lineEl.createSpan({ text: line, cls: 'nurturer-syntax-food' });
+          }
+        } else if (/^\s*(calories|protein|carbs|fat|fiber|sugar|saturated_fat):\s/i.test(trimmed)) {
+          lineEl.createSpan({ text: line, cls: 'nurturer-syntax-grams' });
+        } else {
+          lineEl.createSpan({ text: line });
+        }
+      }
+
+      // Render day totals widget below codeblock
       const totals = result.daily_totals;
       const widget = el.createDiv({ cls: 'nurturer-day-totals' });
 
@@ -208,10 +96,9 @@ export default class NurturerPlugin extends Plugin {
       console.log('Parsed nutrition data:', result);
     });
 
-    // Register codeblock processor with "macros-min" id (minimal UI variant)
     this.registerMarkdownCodeBlockProcessor('macros-min', (source, el, ctx) => {
       const frontmatter = (ctx as any).file?.frontmatter ?? undefined;
-      const result = parseMealFoodCodeBlock(source, frontmatter);
+      const result = parseMealFoodCodeBlock(source, frontmatter, this.foodDb);
 
       const totals = result.daily_totals;
 
@@ -233,7 +120,6 @@ export default class NurturerPlugin extends Plugin {
       console.log('Parsed nutrition data (minimal):', result);
     });
 
-    // Register command: Toggle line comment in codeblocks
     this.addCommand({
       id: 'toggle-line-comment',
       name: 'Toggle line comment',
@@ -242,10 +128,7 @@ export default class NurturerPlugin extends Plugin {
           return editor.somethingSelected();
         }
         const selections = editor.listSelections();
-        const ranges = selections.map((s) => ({
-          anchor: s.anchor,
-          head: s.head,
-        }));
+        const ranges = selections.map((s) => ({ anchor: s.anchor, head: s.head }));
 
         ranges.forEach((range) => {
           const from = range.anchor.line;
@@ -253,7 +136,6 @@ export default class NurturerPlugin extends Plugin {
           const startLine = Math.min(from, to);
           const endLine = Math.max(from, to);
 
-          // Check if all selected lines are already commented
           let allCommented = true;
           for (let i = startLine; i <= endLine; i++) {
             const line = editor.getLine(i);
@@ -264,7 +146,6 @@ export default class NurturerPlugin extends Plugin {
           }
 
           if (allCommented) {
-            // Uncomment: remove leading //
             for (let i = startLine; i <= endLine; i++) {
               const line = editor.getLine(i);
               const trimmed = line.trimStart();
@@ -278,7 +159,6 @@ export default class NurturerPlugin extends Plugin {
               }
             }
           } else {
-            // Comment: add // at start of each line
             for (let i = startLine; i <= endLine; i++) {
               const line = editor.getLine(i);
               if (line.trim()) {
@@ -295,6 +175,51 @@ export default class NurturerPlugin extends Plugin {
     console.log('NurturerPlugin unloaded');
   }
 
+  async reloadFoodDb() {
+    const folder = this.settings.foodNotesFolder;
+    if (!folder) {
+      this.foodDb = {};
+      return;
+    }
+
+    this.foodDb = {};
+
+    const folderObj = this.app.vault.getFolderByPath(folder);
+    if (!folderObj) {
+      console.log('Nurturer: Folder not found:', folder);
+      return;
+    }
+
+    for (const file of folderObj.children) {
+      if (!(file instanceof TFile)) continue;
+      if (file.extension !== 'md') continue;
+
+      // Use Obsidian metadata cache instead of raw YAML parsing
+      const cache = this.app.metadataCache.getFileCache(file);
+      if (!cache || !cache.frontmatter) continue;
+
+      const fm: Record<string, unknown> = cache.frontmatter;
+      const name = ((fm.name as string | undefined) || file.basename || '').toLowerCase();
+      if (!name) continue;
+
+      const nutrition: Record<string, unknown> = {};
+      for (const key of ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar', 'saturated_fat', 'serving_size']) {
+        if (fm[key] !== undefined && fm[key] !== '') {
+          const num = parseFloat(String(fm[key]));
+          if (!isNaN(num)) {
+            nutrition[key] = num;
+          }
+        }
+      }
+
+      if (Object.keys(nutrition).length > 0) {
+        this.foodDb[name] = nutrition;
+      }
+    }
+
+    console.log('Nurturer: Loaded food database with', Object.keys(this.foodDb).length, 'entries');
+  }
+
   async loadSettings() {
     const saved = await this.loadData();
     this.settings = { ...DEFAULT_SETTINGS, ...(saved as Partial<NurturerSettings> | undefined) };
@@ -305,9 +230,6 @@ export default class NurturerPlugin extends Plugin {
   }
 }
 
-/**
- * Settings tab for Nurturer plugin — kcal/kJ toggle, daily goals, food notes folder.
- */
 class NurturerSettingTab extends PluginSettingTab {
   private plugin: NurturerPlugin;
 
@@ -322,7 +244,6 @@ class NurturerSettingTab extends PluginSettingTab {
 
     containerEl.createEl('h2', { text: 'Nurturer Settings' });
 
-    // Energy unit toggle
     new Setting(containerEl)
       .setName('Energy Unit')
       .setDesc('Toggle between kcal and kJ for energy display.')
@@ -339,7 +260,6 @@ class NurturerSettingTab extends PluginSettingTab {
 
     containerEl.createEl('h3', { text: 'Daily Goals' });
 
-    // Calorie goal
     new Setting(containerEl)
       .setName('Daily Calorie Goal')
       .setDesc('Target calories per day.')
@@ -356,7 +276,6 @@ class NurturerSettingTab extends PluginSettingTab {
           }),
       );
 
-    // Protein goal
     new Setting(containerEl)
       .setName('Daily Protein Goal')
       .setDesc('Target protein in grams per day.')
@@ -373,7 +292,6 @@ class NurturerSettingTab extends PluginSettingTab {
           }),
       );
 
-    // Fat goal
     new Setting(containerEl)
       .setName('Daily Fat Goal')
       .setDesc('Target fat in grams per day.')
@@ -390,7 +308,6 @@ class NurturerSettingTab extends PluginSettingTab {
           }),
       );
 
-    // Carbs goal
     new Setting(containerEl)
       .setName('Daily Carbs Goal')
       .setDesc('Target carbs in grams per day.')
@@ -409,7 +326,6 @@ class NurturerSettingTab extends PluginSettingTab {
 
     containerEl.createEl('h3', { text: 'Food Notes Folder' });
 
-    // Food notes folder path
     new Setting(containerEl)
       .setName('Food Notes Folder')
       .setDesc('Folder path where food notes are stored (e.g. "Food/Entries"). Relative to vault root.')
@@ -420,6 +336,7 @@ class NurturerSettingTab extends PluginSettingTab {
           .onChange(async (value) => {
             this.plugin.settings.foodNotesFolder = value.trim();
             await this.plugin.saveSettings();
+            await this.plugin.reloadFoodDb();
           }),
       );
   }

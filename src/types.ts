@@ -28,7 +28,7 @@ export interface MealBlock {
 }
 
 export interface DayTotal {
-  date: string;
+  id: string;
   meals: MealBlock[];
   total_calories: number;
   total_protein: number;
@@ -40,7 +40,7 @@ export interface DayTotal {
 }
 
 export interface NutritionEntry {
-  date: string;
+  id: string;
   meals: MealBlock[];
   daily_totals: DayTotal;
 }

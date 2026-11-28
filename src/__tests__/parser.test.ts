@@ -241,7 +241,7 @@ meal: Breakfast
     const result = parseMealFoodCodeBlock(source, frontmatter);
     const json = exportToJSON(result);
     const parsed = JSON.parse(json);
-    expect(parsed).toHaveProperty('date');
+    expect(parsed).toHaveProperty('id');
     expect(parsed).toHaveProperty('meals');
     expect(parsed).toHaveProperty('daily_totals');
     expect(parsed.meals[0].header).toBe('Breakfast');
