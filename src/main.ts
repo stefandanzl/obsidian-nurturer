@@ -15,7 +15,11 @@ type Token = { from: number; to: number; cls: string; href?: string };
 
 // Shared by editor (CM6 decorations) and rendered view (DOM spans).
 // Offsets are relative to the line, sorted ascending.
-function tokenize(line: string): Token[] {
+function tokenize(
+  line: string,
+  foodNotesFolder?: string,
+  existingFoodFiles?: Set<string>,
+): Token[] {
   if (/^\s*#/.test(line)) return [{ from: 0, to: line.length, cls: 'nur-comment' }];
 
   const tokens: Token[] = [];
@@ -26,7 +30,9 @@ function tokenize(line: string): Token[] {
   if (food) {
     const from = food[1].length;
     const name = food[2];
-    tokens.push({ from, to: from + name.length, cls: 'nur-food', href: `Food/${name.trim()}` });
+    const target = foodNotesFolder ? `${foodNotesFolder}/${name.trim()}.md` : `${name.trim()}.md`;
+    const exists = existingFoodFiles ? existingFoodFiles.has(target) : false;
+    tokens.push({ from, to: from + name.length, cls: exists ? 'nur-food' : 'nur-food-missing', href: target });
   } else {
     for (const m of code.matchAll(/^meal:|@\d{2}:\d{2}/g)) {
       tokens.push({ from: m.index!, to: m.index! + m[0].length, cls: m[0] === 'meal:' ? 'nur-keyword' : 'nur-time' });
@@ -37,7 +43,11 @@ function tokenize(line: string): Token[] {
   return tokens;
 }
 
-function decorate(view: EditorView): DecorationSet {
+function decorate(
+  view: EditorView,
+  foodNotesFolder: string | undefined,
+  existingFoodFiles: Set<string>,
+): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   let fence: string | null = null;
   let ours = false;
@@ -54,7 +64,7 @@ function decorate(view: EditorView): DecorationSet {
     } else if (m && m[1].startsWith(fence) && m[2] === '') {
       fence = null;
     } else if (ours) {
-      for (const t of tokenize(line.text)) {
+      for (const t of tokenize(line.text, foodNotesFolder, existingFoodFiles)) {
         builder.add(
           line.from + t.from,
           line.from + t.to,
@@ -70,9 +80,40 @@ function decorate(view: EditorView): DecorationSet {
   return builder.finish();
 }
 
+/**
+ * Check if a given line number is inside a nurturer fenced code block.
+ */
+function isInsideNurturerBlock(editor: Editor, line: number): boolean {
+  let inBlock = false;
+  let fenceChar = '';
+  let fenceLen = 0;
+  for (let i = 1; i <= line; i++) {
+    const text = editor.getLine(i - 1);
+    const fenceMatch = text.match(/^\s*(`{3,}|~{3,})\s*(.*)$/);
+    if (fenceMatch) {
+      const fence = fenceMatch[1];
+      const lang = fenceMatch[2].trim();
+      if (!inBlock && lang === 'nurturer') {
+        inBlock = true;
+        fenceChar = fence[0];
+        fenceLen = fence.length;
+      } else if (
+        inBlock &&
+        lang === '' &&
+        fence[0] === fenceChar &&
+        fence.length >= fenceLen
+      ) {
+        inBlock = false;
+      }
+    }
+  }
+  return inBlock;
+}
+
 export default class NurturerPlugin extends Plugin {
   settings: NurturerSettings = DEFAULT_SETTINGS;
   private foodDb: FoodDatabase = {};
+  private existingFoodFiles: Set<string> = new Set();
 
   async onload() {
     console.log('NurturerPlugin loaded');
@@ -92,8 +133,8 @@ export default class NurturerPlugin extends Plugin {
       defaultMod: false,
     });
 
-    // Register editor suggest for nurturer codeblocks (dropdown completions)
-    this.registerEditorSuggest(new NurturerEditorSuggest(this.app));
+    // Register editor suggest for food files after "- " at line start
+    this.registerEditorSuggest(new NurturerEditorSuggest(this.app, this.settings.foodNotesFolder));
 
     // Reading view only: in Live Preview the block stays editable text
     this.registerMarkdownPostProcessor((element) => {
@@ -107,13 +148,11 @@ export default class NurturerPlugin extends Plugin {
 
         for (const line of source.split('\n')) {
           let pos = 0;
-          for (const t of tokenize(line)) {
+          for (const t of tokenize(line, this.settings.foodNotesFolder, this.existingFoodFiles)) {
             pre.appendText(line.slice(pos, t.from));
             const text = line.slice(t.from, t.to);
             if (t.cls === 'nur-food') {
-              const folder = this.settings.foodNotesFolder;
-              const target = folder ? `${folder}/${text.trim()}.md` : `${text.trim()}.md`;
-              const file = this.app.vault.getFileByPath(target);
+              const file = this.app.vault.getFileByPath(t.href);
               if (file) {
                 const a = pre.createEl('a', { cls: 'internal-link', text, href: file.path });
                 a.addEventListener('click', (evt) => {
@@ -159,15 +198,19 @@ export default class NurturerPlugin extends Plugin {
     });
 
     // Editor-time syntax highlighting via CodeMirror 6 decorations
+    const foodNotesFolder = this.settings.foodNotesFolder;
+    const existingFoodFiles = this.existingFoodFiles;
     this.registerEditorExtension(
       ViewPlugin.fromClass(
         class {
           decorations: DecorationSet;
           constructor(view: EditorView) {
-            this.decorations = decorate(view);
+            this.decorations = decorate(view, foodNotesFolder, existingFoodFiles);
           }
           update(u: ViewUpdate) {
-            if (u.docChanged) this.decorations = decorate(u.view);
+            if (u.docChanged) {
+              this.decorations = decorate(u.view, foodNotesFolder, existingFoodFiles);
+            }
           }
         },
         {
@@ -185,8 +228,23 @@ export default class NurturerPlugin extends Plugin {
               }
               return true;
             },
+            // Hover preview for food links
+            mouseover: (evt: MouseEvent) => {
+              const el = (evt.target as HTMLElement).closest('[data-nur-href]');
+              if (!el) return;
+              const href = el.getAttribute('data-nur-href');
+              if (!href) return;
+              const file = this.app.vault.getFileByPath(href);
+              if (file) {
+                new Notice(
+                  `Opening: ${href}\n` +
+                  `Use Ctrl/Cmd+click to open the food note.`,
+                  2000,
+                );
+              }
+            },
           },
-        }
+        },
       )
     );
 
@@ -194,6 +252,10 @@ export default class NurturerPlugin extends Plugin {
       id: 'toggle-line-comment',
       name: 'Toggle line comment',
       editorCheckCallback: (checking: boolean, editor: Editor, view: any) => {
+        // Only available inside nurturer code blocks
+        const cursor = editor.getCursor();
+        if (!isInsideNurturerBlock(editor, cursor.line + 1)) return false;
+
         if (checking) {
           return editor.somethingSelected();
         }
@@ -206,33 +268,34 @@ export default class NurturerPlugin extends Plugin {
           const startLine = Math.min(from, to);
           const endLine = Math.max(from, to);
 
-          let allCommented = true;
-          for (let i = startLine; i <= endLine; i++) {
-            const line = editor.getLine(i);
-            if (line.trim() && !line.trimStart().startsWith('//')) {
-              allCommented = false;
-              break;
-            }
-          }
+          // Use the first line to determine the direction
+          const firstLine = editor.getLine(startLine);
+          const shouldComment = !firstLine.trimStart().startsWith('#');
 
-          if (allCommented) {
-            for (let i = startLine; i <= endLine; i++) {
-              const line = editor.getLine(i);
-              const trimmed = line.trimStart();
-              if (trimmed.startsWith('//')) {
-                const indent = line.slice(0, line.indexOf(trimmed));
+          for (let i = startLine; i <= endLine; i++) {
+            if (!isInsideNurturerBlock(editor, i + 1)) continue;
+            const line = editor.getLine(i);
+            const trimmed = line.trimStart();
+            const indent = line.slice(0, line.indexOf(trimmed));
+
+            if (shouldComment) {
+              // Add # at start if not already there
+              if (!trimmed.startsWith('#')) {
                 editor.replaceRange(
-                  indent + trimmed.replace(/^\/\/\s*/, ''),
+                  '# ' + line,
                   { line: i, ch: 0 },
-                  { line: i, ch: line.length }
+                  { line: i, ch: line.length },
                 );
               }
-            }
-          } else {
-            for (let i = startLine; i <= endLine; i++) {
-              const line = editor.getLine(i);
-              if (line.trim()) {
-                editor.replaceRange('// ' + line, { line: i, ch: 0 }, { line: i, ch: line.length });
+            } else {
+              // Remove # at start if present
+              if (trimmed.startsWith('#')) {
+                const afterHash = trimmed.replace(/^#\s*/, '');
+                editor.replaceRange(
+                  indent + afterHash,
+                  { line: i, ch: 0 },
+                  { line: i, ch: line.length },
+                );
               }
             }
           }
@@ -253,6 +316,7 @@ export default class NurturerPlugin extends Plugin {
     }
 
     this.foodDb = {};
+    this.existingFoodFiles.clear();
 
     const folderObj = this.app.vault.getFolderByPath(folder);
     if (!folderObj) {
@@ -263,6 +327,8 @@ export default class NurturerPlugin extends Plugin {
     for (const file of folderObj.children) {
       if (!(file instanceof TFile)) continue;
       if (file.extension !== 'md') continue;
+
+      this.existingFoodFiles.add(file.path);
 
       // Use Obsidian metadata cache instead of raw YAML parsing
       const cache = this.app.metadataCache.getFileCache(file);

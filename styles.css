@@ -33,6 +33,19 @@
   cursor: pointer;
 }
 
+.nurturer-codeblock .nur-food-missing,
+.nurturer-codeblock .nur-food-missing span {
+  color: var(--text-error);
+  text-decoration: underline;
+  cursor: default;
+}
+
+.cm-line .nur-food-missing {
+  color: var(--text-error);
+  text-decoration: underline;
+  cursor: default;
+}
+
 /* Editor-time highlighting (CodeMirror decorations) */
 .cm-line .nur-comment {
   color: var(--text-faint);

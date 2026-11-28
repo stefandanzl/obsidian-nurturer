@@ -2,58 +2,52 @@ import { App, Editor, EditorPosition, EditorSuggest, TFile } from 'obsidian';
 
 /**
  * Editor suggest for nurturer codeblocks.
- * Provides dropdown completions for meal names, portion sizes, and time.
+ * Provides dropdown completions for food file names after "- " at line start.
  */
 export class NurturerEditorSuggest extends EditorSuggest<string> {
-  private static readonly MEAL_NAMES = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
-  private static readonly PORTION_SIZES = ['50g', '100g', '150g', '200g', '250g', '300g'];
-  private static readonly MULTIPLIERS = ['*2', '*3', '*1.5', '*0.5'];
-
   private lastEditor: Editor | null = null;
+  private pluginApp: App;
+  private foodNotesFolder: string | undefined;
+
+  constructor(app: App, foodNotesFolder?: string) {
+    super(app);
+    this.pluginApp = app;
+    this.foodNotesFolder = foodNotesFolder;
+  }
 
   onTrigger(cursor: EditorPosition, editor: Editor, file: TFile | null): { start: EditorPosition; end: EditorPosition; query: string } | null {
     this.lastEditor = editor;
     const line = editor.getLine(cursor.line);
     const textBeforeCursor = line.slice(0, cursor.ch);
 
-    // Trigger on - Food Name: (portion or multiplier)
-    const portionMatch = textBeforeCursor.match(/: (?:(\d+(?:\.\d+)?g|\*\d+(?:\.\d+)?))?$/);
-    if (portionMatch) {
-      return {
-        start: { line: cursor.line, ch: cursor.ch - portionMatch[0].length + (portionMatch[1] ? portionMatch[1].length : 0) },
-        end: cursor,
-        query: portionMatch[1] || '',
-      };
-    }
+    // Trigger on "- Food Name" at line start
+    const match = textBeforeCursor.match(/^-\s*([^\n]*)$/);
+    if (!match) return null;
 
-    // Trigger on meal: Name
-    const mealMatch = textBeforeCursor.match(/meal: (\w*)$/);
-    if (mealMatch) {
-      return {
-        start: { line: cursor.line, ch: cursor.ch - mealMatch[1].length },
-        end: cursor,
-        query: mealMatch[1],
-      };
-    }
-
-    return null;
+    return {
+      start: { line: cursor.line, ch: 2 }, // after "- "
+      end: cursor,
+      query: match[1],
+    };
   }
 
   getSuggestions(context: { query: string }): string[] {
     const query = context.query.toLowerCase();
 
-    // If query starts with *, it's a multiplier
-    if (query.startsWith('*')) {
-      return NurturerEditorSuggest.MULTIPLIERS.filter((m) => m.toLowerCase().includes(query));
+    // Collect food note files only from the configured food notes folder
+    const foodFiles: string[] = [];
+    for (const file of this.pluginApp.vault.getMarkdownFiles()) {
+      // Skip files outside the configured food folder
+      if (this.foodNotesFolder && !file.path.startsWith(this.foodNotesFolder + '/')) {
+        continue;
+      }
+      const name = file.basename;
+      if (name.toLowerCase().includes(query)) {
+        foodFiles.push(name);
+      }
     }
 
-    // If query contains digits and g, it's a portion size
-    if (/\d/.test(query) && query.endsWith('g')) {
-      return NurturerEditorSuggest.PORTION_SIZES.filter((p) => p.toLowerCase().includes(query));
-    }
-
-    // Otherwise, meal names
-    return NurturerEditorSuggest.MEAL_NAMES.filter((m) => m.toLowerCase().includes(query));
+    return foodFiles.sort();
   }
 
   renderSuggestion(value: string, el: HTMLElement): void {
@@ -67,7 +61,7 @@ export class NurturerEditorSuggest extends EditorSuggest<string> {
     const context = this.context;
     if (!context) return;
 
-    // Replace the matched text with the selected value
+    // Replace text from "- " to cursor with the selected food name
     editor.replaceRange(value, context.start, context.end);
   }
 }
