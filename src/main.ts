@@ -309,7 +309,7 @@ export default class NurturerPlugin extends Plugin {
   }
 
   async reloadFoodDb() {
-    const folder = this.settings.foodNotesFolder;
+    const folder = this.settings.foodNotesFolder?.trim();
     if (!folder) {
       this.foodDb = {};
       return;
@@ -318,9 +318,10 @@ export default class NurturerPlugin extends Plugin {
     this.foodDb = {};
     this.existingFoodFiles.clear();
 
-    const folderObj = this.app.vault.getFolderByPath(folder);
+    const normalizedPath = folder.replace(/^\//, '');
+    const folderObj = this.app.vault.getFolderByPath(normalizedPath);
     if (!folderObj) {
-      console.log('Nurturer: Folder not found:', folder);
+      console.log('Nurturer: Folder not found:', normalizedPath);
       return;
     }
 
