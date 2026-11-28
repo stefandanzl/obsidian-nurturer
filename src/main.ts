@@ -1,4 +1,6 @@
 import { App, Keymap, Plugin, Notice, Setting, SettingTab, PluginSettingTab, Editor, EditorSuggest, TFile } from 'obsidian';
+import { RangeSetBuilder } from '@codemirror/state';
+import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate } from '@codemirror/view';
 import { parseMealFoodCodeBlock, FoodDatabase } from './parser';
 import { NurturerEditorSuggest } from './completions';
 import {
@@ -8,6 +10,65 @@ import {
   formatGrams,
   formatVsGoal,
 } from './settings';
+
+type Token = { from: number; to: number; cls: string; href?: string };
+
+// Shared by editor (CM6 decorations) and rendered view (DOM spans).
+// Offsets are relative to the line, sorted ascending.
+function tokenize(line: string): Token[] {
+  if (/^\s*#/.test(line)) return [{ from: 0, to: line.length, cls: 'nur-comment' }];
+
+  const tokens: Token[] = [];
+  const c = line.indexOf('//');
+  const code = c < 0 ? line : line.slice(0, c);
+  const food = code.match(/^(-\s*)([^:]+):/);
+
+  if (food) {
+    const from = food[1].length;
+    const name = food[2];
+    tokens.push({ from, to: from + name.length, cls: 'nur-food', href: `Food/${name.trim()}` });
+  } else {
+    for (const m of code.matchAll(/^meal:|@\d{2}:\d{2}/g)) {
+      tokens.push({ from: m.index!, to: m.index! + m[0].length, cls: m[0] === 'meal:' ? 'nur-keyword' : 'nur-time' });
+    }
+  }
+
+  if (c >= 0) tokens.push({ from: c, to: line.length, cls: 'nur-comment' });
+  return tokens;
+}
+
+function decorate(view: EditorView): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>();
+  let fence: string | null = null;
+  let ours = false;
+
+  for (let n = 1; n <= view.state.doc.lines; n++) {
+    const line = view.state.doc.line(n);
+    const m = line.text.match(/^\s*(`{3,}|~{3,})\s*(.*)$/);
+
+    if (fence === null) {
+      if (m) {
+        fence = m[1];
+        ours = m[2].trim() === 'nurturer';
+      }
+    } else if (m && m[1].startsWith(fence) && m[2] === '') {
+      fence = null;
+    } else if (ours) {
+      for (const t of tokenize(line.text)) {
+        builder.add(
+          line.from + t.from,
+          line.from + t.to,
+          Decoration.mark({
+            class: t.cls,
+            attributes: t.href ? { 'data-nur-href': t.href } : undefined,
+          }),
+        );
+      }
+    }
+  }
+
+  return builder.finish();
+}
 
 export default class NurturerPlugin extends Plugin {
   settings: NurturerSettings = DEFAULT_SETTINGS;
@@ -53,11 +114,34 @@ export default class NurturerPlugin extends Plugin {
       // Render the original codeblock source with span-based syntax highlighting (stays visible)
       const pre = el.createEl('pre', { cls: 'nurturer-codeblock' });
 
-      // Split source into lines and render each with span-based highlighting
+      // Split source into lines and render each using shared tokenize()
       const lines = source.split('\n');
+      const sourcePath = ctx.sourcePath;
       for (const line of lines) {
-        this.renderLine(pre, line, ctx.sourcePath);
-        pre.appendText('\n');
+        let pos = 0;
+        for (const t of tokenize(line)) {
+          pre.appendText(line.slice(pos, t.from));
+          const text = line.slice(t.from, t.to);
+          if (t.cls === 'nur-food') {
+            const folder = this.settings.foodNotesFolder;
+            const target = folder ? `${folder}/${text.trim()}.md` : `${text.trim()}.md`;
+            const file = this.app.vault.getFileByPath(target);
+            if (file) {
+              const a = pre.createEl('a', { cls: 'internal-link', text, href: file.path });
+              a.addEventListener('click', (evt) => {
+                evt.preventDefault();
+                evt.stopPropagation();
+                this.app.workspace.openLinkText(file.path, sourcePath, Keymap.isModEvent(evt));
+              });
+            } else {
+              pre.createSpan({ cls: t.cls, text });
+            }
+          } else {
+            pre.createSpan({ cls: t.cls, text });
+          }
+          pos = t.to;
+        }
+        pre.appendText(line.slice(pos) + '\n');
       }
 
       // Render day totals widget below codeblock
@@ -103,6 +187,38 @@ export default class NurturerPlugin extends Plugin {
 
       console.log('Parsed nutrition data (minimal):', result);
     });
+
+    // Editor-time syntax highlighting via CodeMirror 6 decorations
+    this.registerEditorExtension(
+      ViewPlugin.fromClass(
+        class {
+          decorations: DecorationSet;
+          constructor(view: EditorView) {
+            this.decorations = decorate(view);
+          }
+          update(u: ViewUpdate) {
+            if (u.docChanged) this.decorations = decorate(u.view);
+          }
+        },
+        {
+          decorations: (v) => v.decorations,
+          eventHandlers: {
+            // Ctrl/Cmd+click follows the food link; a plain click still places the cursor
+            mousedown: (evt: MouseEvent) => {
+              const el = (evt.target as HTMLElement).closest('[data-nur-href]');
+              if (!el || !Keymap.isModEvent(evt)) return false;
+              evt.preventDefault();
+              const href = el.getAttribute('data-nur-href');
+              if (href) {
+                const sourcePath = this.app.workspace.getActiveFile()?.path ?? '';
+                this.app.workspace.openLinkText(href, sourcePath, Keymap.isModEvent(evt));
+              }
+              return true;
+            },
+          },
+        }
+      )
+    );
 
     this.addCommand({
       id: 'toggle-line-comment',
@@ -153,56 +269,6 @@ export default class NurturerPlugin extends Plugin {
         });
       },
     });
-  }
-
-  private renderLine(el: HTMLElement, line: string, sourcePath: string) {
-    // full-line comment
-    if (/^\s*#/.test(line)) {
-      el.createSpan({ cls: 'nurturer-syntax-comment', text: line });
-      return;
-    }
-
-    // split off trailing // comment
-    const i = line.indexOf('//');
-    const code = i < 0 ? line : line.slice(0, i);
-    const comment = i < 0 ? '' : line.slice(i);
-
-    // "- Food name: amount"
-    const food = code.match(/^(-\s*)([^:]+)(:.*)$/);
-    if (food) {
-      const [, dash, name, rest] = food;
-      el.appendText(dash);
-      this.addLink(el, name.trim(), sourcePath);
-      el.appendText(rest);
-    } else {
-      // capturing group => matched tokens end up at odd indices
-      code.split(/(^meal:|@\d{2}:\d{2})/).forEach((part, idx) => {
-        if (idx % 2 === 0) el.appendText(part);
-        else el.createSpan({
-          cls: part === 'meal:' ? 'nurturer-syntax-meal' : 'nurturer-syntax-time',
-          text: part,
-        });
-      });
-    }
-
-    if (comment) el.createSpan({ cls: 'nurturer-syntax-comment', text: comment });
-  }
-
-  private addLink(el: HTMLElement, name: string, sourcePath: string) {
-    const folder = this.settings.foodNotesFolder;
-    const target = folder ? `${folder}/${name}.md` : `${name}.md`;
-    const file = this.app.vault.getFileByPath(target);
-
-    if (file) {
-      const a = el.createEl('a', { cls: 'internal-link', text: name, href: file.path });
-      a.addEventListener('click', (evt) => {
-        evt.preventDefault();
-        evt.stopPropagation();
-        this.app.workspace.openLinkText(file.path, sourcePath, Keymap.isModEvent(evt));
-      });
-    } else {
-      el.appendText(name);
-    }
   }
 
   async onunload() {

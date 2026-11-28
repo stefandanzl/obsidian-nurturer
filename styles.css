@@ -10,17 +10,47 @@
   margin-bottom: 0.5rem;
 }
 
-.nurturer-codeblock .nurturer-syntax-comment {
+.nurturer-codeblock .nur-comment,
+.nurturer-codeblock .nur-comment span {
   color: var(--text-faint);
 }
 
-.nurturer-codeblock .nurturer-syntax-meal {
+.nurturer-codeblock .nur-keyword,
+.nurturer-codeblock .nur-keyword span {
   color: var(--color-purple);
   font-weight: bold;
 }
 
-.nurturer-codeblock .nurturer-syntax-time {
+.nurturer-codeblock .nur-time,
+.nurturer-codeblock .nur-time span {
   color: var(--color-orange);
+}
+
+.nurturer-codeblock .nur-food,
+.nurturer-codeblock .nur-food span {
+  color: var(--link-color);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Editor-time highlighting (CodeMirror decorations) */
+.cm-line .nur-comment {
+  color: var(--text-faint);
+}
+
+.cm-line .nur-keyword {
+  color: var(--color-purple);
+  font-weight: bold;
+}
+
+.cm-line .nur-time {
+  color: var(--color-orange);
+}
+
+.cm-line .nur-food {
+  color: var(--link-color);
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .nurturer-day-totals {
