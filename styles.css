@@ -1,5 +1,28 @@
 /* Nurturer plugin styles — match Obsidian defaults */
 
+.nurturer-codeblock {
+  white-space: pre-wrap;
+  font-family: var(--code-font, monospace);
+  font-size: var(--code-font-size, 0.9em);
+  background: var(--background-modifier-code);
+  padding: 0.5rem;
+  border-radius: 0.375rem;
+  margin-bottom: 0.5rem;
+}
+
+.nurturer-codeblock .nurturer-syntax-comment {
+  color: var(--text-faint);
+}
+
+.nurturer-codeblock .nurturer-syntax-meal {
+  color: var(--color-purple);
+  font-weight: bold;
+}
+
+.nurturer-codeblock .nurturer-syntax-time {
+  color: var(--color-orange);
+}
+
 .nurturer-day-totals {
   margin-top: 1rem;
   padding: 0.75rem 1rem;

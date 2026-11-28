@@ -1,4 +1,4 @@
-import { App, Plugin, Notice, Setting, SettingTab, PluginSettingTab, Editor, EditorSuggest, TFile } from 'obsidian';
+import { App, Keymap, Plugin, Notice, Setting, SettingTab, PluginSettingTab, Editor, EditorSuggest, TFile } from 'obsidian';
 import { parseMealFoodCodeBlock, FoodDatabase } from './parser';
 import { NurturerEditorSuggest } from './completions';
 import {
@@ -50,38 +50,14 @@ export default class NurturerPlugin extends Plugin {
         )}`,
       );
 
-      // Render the original codeblock source with syntax highlighting (stays visible)
-      const pre = el.createEl('pre', { cls: 'nurturer-codeblock-source' });
-      const codeEl = pre.createEl('code');
+      // Render the original codeblock source with span-based syntax highlighting (stays visible)
+      const pre = el.createEl('pre', { cls: 'nurturer-codeblock' });
 
-      // Split source into lines and apply syntax highlighting classes
+      // Split source into lines and render each with span-based highlighting
       const lines = source.split('\n');
       for (const line of lines) {
-        const lineEl = codeEl.createDiv();
-        const trimmed = line.trim();
-
-        if (/^id:\s/i.test(trimmed)) {
-          lineEl.createSpan({ text: line, cls: 'nurturer-syntax-id' });
-        } else if (/^meal:\s/i.test(trimmed)) {
-          lineEl.createSpan({ text: line, cls: 'nurturer-syntax-meal' });
-        } else if (/^\s*\/\//.test(trimmed) || /^\s*#/.test(trimmed)) {
-          lineEl.createSpan({ text: line, cls: 'nurturer-syntax-comment' });
-        } else if (/^\s*-\s/i.test(trimmed)) {
-          // Food line - highlight name only
-          const nameMatch = line.match(/^-\s+([^:]+?)(?:\s*:|$)/);
-          if (nameMatch) {
-            const nameStart = line.indexOf(nameMatch[1]);
-            lineEl.createSpan({ text: line.slice(0, nameStart) });        // "- " prefix
-            lineEl.createSpan({ text: nameMatch[1], cls: 'nurturer-syntax-food' });  // Food name
-            lineEl.createSpan({ text: line.slice(nameStart + nameMatch[1].length) });  // Rest: ": 150g"
-          } else {
-            lineEl.createSpan({ text: line, cls: 'nurturer-syntax-food' });
-          }
-        } else if (/^\s*(calories|protein|carbs|fat|fiber|sugar|saturated_fat):\s/i.test(trimmed)) {
-          lineEl.createSpan({ text: line, cls: 'nurturer-syntax-grams' });
-        } else {
-          lineEl.createSpan({ text: line });
-        }
+        this.renderLine(pre, line, ctx.sourcePath);
+        pre.appendText('\n');
       }
 
       // Render day totals widget below codeblock
@@ -177,6 +153,56 @@ export default class NurturerPlugin extends Plugin {
         });
       },
     });
+  }
+
+  private renderLine(el: HTMLElement, line: string, sourcePath: string) {
+    // full-line comment
+    if (/^\s*#/.test(line)) {
+      el.createSpan({ cls: 'nurturer-syntax-comment', text: line });
+      return;
+    }
+
+    // split off trailing // comment
+    const i = line.indexOf('//');
+    const code = i < 0 ? line : line.slice(0, i);
+    const comment = i < 0 ? '' : line.slice(i);
+
+    // "- Food name: amount"
+    const food = code.match(/^(-\s*)([^:]+)(:.*)$/);
+    if (food) {
+      const [, dash, name, rest] = food;
+      el.appendText(dash);
+      this.addLink(el, name.trim(), sourcePath);
+      el.appendText(rest);
+    } else {
+      // capturing group => matched tokens end up at odd indices
+      code.split(/(^meal:|@\d{2}:\d{2})/).forEach((part, idx) => {
+        if (idx % 2 === 0) el.appendText(part);
+        else el.createSpan({
+          cls: part === 'meal:' ? 'nurturer-syntax-meal' : 'nurturer-syntax-time',
+          text: part,
+        });
+      });
+    }
+
+    if (comment) el.createSpan({ cls: 'nurturer-syntax-comment', text: comment });
+  }
+
+  private addLink(el: HTMLElement, name: string, sourcePath: string) {
+    const folder = this.settings.foodNotesFolder;
+    const target = folder ? `${folder}/${name}.md` : `${name}.md`;
+    const file = this.app.vault.getFileByPath(target);
+
+    if (file) {
+      const a = el.createEl('a', { cls: 'internal-link', text: name, href: file.path });
+      a.addEventListener('click', (evt) => {
+        evt.preventDefault();
+        evt.stopPropagation();
+        this.app.workspace.openLinkText(file.path, sourcePath, Keymap.isModEvent(evt));
+      });
+    } else {
+      el.appendText(name);
+    }
   }
 
   async onunload() {
