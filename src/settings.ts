@@ -12,6 +12,8 @@ export interface NurturerSettings {
   goalFat: number;
   /** Daily carbs goal in grams */
   goalCarbs: number;
+  /** Folder path where food notes are stored (relative to vault root) */
+  foodNotesFolder: string;
 }
 
 /** Default settings values */
@@ -21,6 +23,7 @@ export const DEFAULT_SETTINGS: NurturerSettings = {
   goalProtein: 100,
   goalFat: 65,
   goalCarbs: 250,
+  foodNotesFolder: '',
 };
 
 /** Convert kcal to kJ (1 kcal = 4.184 kJ) */
@@ -44,4 +47,4 @@ export function formatGrams(grams: number): string {
 /** Format a value vs goal string like "Total / Goal" */
 export function formatVsGoal(total: number, goal: number, formatter: (v: number) => string): string {
   return `${formatter(total)} / ${formatter(goal)}`;
-}
+}

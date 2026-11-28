@@ -2,7 +2,7 @@
 
 ## Overview
 Lightweight replacement for the "Macros" nutrition tracking plugin. Focus on:
-- Tiny bundle size (main.js ~757 bytes vs macros' 1.4 MB)
+- Tiny bundle size (main.js ~21KB vs macros' 1.4 MB)
 - Clean, human-friendly codeblock syntax
 - `*N` multiplier syntax using `default_serving_size` frontmatter
 - `#` comment lines and blank lines never break a `meal:` block
@@ -13,6 +13,7 @@ Lightweight replacement for the "Macros" nutrition tracking plugin. Focus on:
 ## Codeblock Syntax
 
 - [x] `nurturer` only (no `macros` support)
+- [x] `macros-min` minimal UI variant (compact summary widget)
 - [x] `meal: Name @HH:MM // comment` — meal headers with time and inline comments
 - [x] `- Food Name: Xg` — explicit gram amount (backward compatible)
 - [x] `- Food Name: *N` — multiplier using `default_serving_size` frontmatter
@@ -24,20 +25,38 @@ Lightweight replacement for the "Macros" nutrition tracking plugin. Focus on:
 
 ## Files & Structure
 
-- [x] `src/main.ts` — Plugin entry point
-- [x] `src/parser.ts` — Core parser (meals, bullets, `*N`, comments, blanks)
+- [x] `src/main.ts` — Plugin entry point (codeblock processor, settings tab, hover link source, editor suggest, toggle comment command)
+- [x] `src/completions.ts` — Dropdown completions for meals, portion sizes, multipliers
+- [x] `src/parser.ts` — Core parser (meals, bullets, `*N`, comments, blanks, JSON export)
 - [x] `src/types.ts` — Data structures (`NutritionData`, `FoodEntry`, `MealBlock`, `DayTotal`, etc.)
+- [x] `src/settings.ts` — Settings (`NurturerSettings`, `DEFAULT_SETTINGS`, format helpers)
 - [x] `src/const.ts` — Central `FRONTMATTER_KEYS` registry
 - [x] `src/gram.ts` — `parseGrams()`, `normalizeName()`
 - [x] `src/serving.ts` — `extractDefaultServingSize()` from frontmatter
 - [x] `src/renderer.ts` — Day totals widget after codeblock
 - [x] `src/hover.ts` — Hover preview over food names
 - [x] `src/modals/ManualFoodEntryModal.ts` — Manual food entry modal
+- [x] `src/__tests__/parser.test.ts` — Jest unit tests (28 tests)
+- [x] `jest.config.js` — Jest configuration
 - [x] `manifest.json` — Obsidian plugin manifest
 - [x] `esbuild.config.mjs` — Build config (`minify: prod`)
 - [x] `package.json` — npm config
 - [x] `tsconfig.json` / `tsconfig.check.json` — TypeScript config
 - [x] `README.md` — Documentation
+
+## Testing
+
+### Unit Tests
+- [x] `shouldSkipLine` — blank/comment line detection
+- [x] `isMealHeader` / `extractMealName` — meal header parsing
+- [x] `parseItemLine` — food item with grams/multiplier
+- [x] `parseMealFoodCodeBlock` — full block parsing (blank lines, comments, multiple meals, *N, frontmatter)
+- [x] `exportToJSON` / `parseAndExport` — JSON serialization
+
+### Build & Test Pipeline
+- [x] `npm run typecheck` — TypeScript compilation check
+- [x] `npm run test` — Jest unit tests
+- [x] `npm run build` — Full build (typecheck + test + esbuild)
 
 ## Parsing Behavior
 
@@ -65,6 +84,7 @@ Lightweight replacement for the "Macros" nutrition tracking plugin. Focus on:
 - [x] Day total across all meals (not per-meal)
 - [x] Values: kcal / Protein / Fat / Carbs
 - [x] Format: "Total / Goal" (e.g. "2100 / 2500 kcal")
+- [x] Missing section showing remaining to reach goals
 
 ### Hover Preview on Food Names
 - [x] Hover over food name shows: kcal / Protein / Fat / Carbs
@@ -74,14 +94,21 @@ Lightweight replacement for the "Macros" nutrition tracking plugin. Focus on:
 ## Global Settings
 
 ### Energy Unit
-- [ ] Toggle between kJ and kcal
-- [ ] Default: kcal
+- [x] Toggle between kJ and kcal
+- [x] Default: kcal
 
 ### Daily Goals
-- [ ] User-defined daily goal: kcal
-- [ ] User-defined daily goal: g protein
+- [x] User-defined daily goal: kcal
+- [x] User-defined daily goal: g protein
 - [x] User-defined daily goal: g fat
 - [x] User-defined daily goal: g carbs
+
+## Editor Features
+
+- [x] Dropdown completions for meal names (Breakfast, Lunch, Dinner, Snack)
+- [x] Dropdown completions for portion sizes (50g, 100g, 150g, 200g, 250g, 300g)
+- [x] Dropdown completions for multipliers (*2, *3, *1.5, *0.5)
+- [x] Command: Toggle line comment (`//`) on selected lines
 
 ## Manual Food Entry Modal
 
@@ -107,3 +134,6 @@ Lightweight replacement for the "Macros" nutrition tracking plugin. Focus on:
 - [x] Hover preview on food names shows kcal / Protein / Fat / Carbs
 - [x] Settings: kcal/kJ toggle + daily goals work
 - [x] Manual food entry modal writes proper YAML frontmatter food file
+- [x] `macros-min` codeblock variant available
+- [x] Toggle line comment command available
+- [x] Dropdown completions for meals, portions, multipliers available

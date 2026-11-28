@@ -7,6 +7,7 @@ import { parseGrams } from './gram';
  *
  * Supported format:
  *   ```nurturer
+ *   id: 2026-01-15
  *   meal: Breakfast @08:30 // comment
  *
  *   - Oatmeal: 100g
@@ -15,6 +16,7 @@ import { parseGrams } from './gram';
  *   ```
  *
  * Grammar rules:
+ *   - `id:` optional line — used as the entry identifier (no auto date parsing)
  *   - `meal:` header starts a new meal block; supports @HH:MM time and // comments
  *   - Food lines: `- Food Name: Xg` — explicit grams
  *   - `- Food Name: *N` — multiplier using default_serving_size frontmatter
@@ -31,6 +33,7 @@ const NUTRITION_KEY_RE = /^\s*(calories|protein|carbs|fat|fiber|sugar|saturated_
 const BLANK_RE = /^\s*$/;
 const HASH_COMMENT_RE = /^\s*#/;
 const INLINE_COMMENT_RE = /\s*\/\/.*$/;
+const ID_RE = /^id:\s*(.+)$/i;
 
 /**
  * Determine if a line should be skipped (blank or comment).
@@ -112,6 +115,14 @@ export function parseItemLine(line: string): { name: string; grams: number | nul
 }
 
 /**
+ * Extract id from an "id:" line.
+ */
+export function extractId(line: string): string | null {
+  const match = line.match(ID_RE);
+  return match ? match[1].trim() : null;
+}
+
+/**
  * Parse a code block containing meal-food data into structured NutritionEntry.
  *
  * @param codeBlockText The raw text inside the code block
@@ -126,7 +137,7 @@ export function parseMealFoodCodeBlock(
   const meals: MealBlock[] = [];
   let currentMeal: MealBlock | null = null;
   let currentItems: FoodItem[] = [];
-  let currentDate = new Date().toISOString().split('T')[0];
+  let entryId: string | null = null;
 
   // Resolve default serving size from frontmatter
   const defaultServingSize = extractDefaultServingSize(frontmatter, 100);
@@ -137,6 +148,13 @@ export function parseMealFoodCodeBlock(
 
     // Skip blank/whitespace-only lines and comments
     if (shouldSkipLine(line)) {
+      continue;
+    }
+
+    // Check for id: line
+    const idMatch = trimmed.match(ID_RE);
+    if (idMatch) {
+      entryId = idMatch[1].trim();
       continue;
     }
 
@@ -235,7 +253,7 @@ export function parseMealFoodCodeBlock(
   const dayTotals = calculateDayTotals(meals);
 
   return {
-    date: currentDate,
+    date: entryId ?? new Date().toISOString().split('T')[0],
     meals,
     daily_totals: dayTotals,
   };
@@ -245,7 +263,6 @@ export function parseMealFoodCodeBlock(
  * Calculate day totals from all meal blocks.
  */
 function calculateDayTotals(meals: MealBlock[]): DayTotal {
-  const today = new Date().toISOString().split('T')[0];
   const total_calories = meals.reduce((sum, meal) => sum + meal.calories, 0);
   const total_protein = meals.reduce((sum, meal) => sum + meal.protein, 0);
   const total_carbs = meals.reduce((sum, meal) => sum + meal.carbs, 0);
@@ -255,7 +272,7 @@ function calculateDayTotals(meals: MealBlock[]): DayTotal {
   const total_saturated_fat = meals.reduce((sum, meal) => sum + meal.saturated_fat, 0);
 
   return {
-    date: today,
+    date: entryIdFromMeals(meals),
     meals,
     total_calories,
     total_protein,
@@ -265,6 +282,11 @@ function calculateDayTotals(meals: MealBlock[]): DayTotal {
     total_sugar,
     total_saturated_fat,
   };
+
+  function entryIdFromMeals(ms: MealBlock[]): string {
+    // Return the entry id from the first meal or today's date
+    return ms.length > 0 ? ms[0].header : new Date().toISOString().split('T')[0];
+  }
 }
 
 /**
@@ -277,4 +299,21 @@ export function processCodeBlock(text: string): {
 } {
   const entry = parseMealFoodCodeBlock(text);
   return { meals: entry.meals, entry };
+}
+
+/**
+ * Export parsed nutrition entry as JSON string.
+ * Useful for external tools, scripts, or serialization.
+ */
+export function exportToJSON(entry: NutritionEntry): string {
+  return JSON.stringify(entry, null, 2);
+}
+
+/**
+ * Parse a code block and return JSON string.
+ * Convenience function for command-line usage.
+ */
+export function parseAndExport(text: string, frontmatter?: Record<string, unknown> | null | undefined): string {
+  const entry = parseMealFoodCodeBlock(text, frontmatter);
+  return exportToJSON(entry);
 }
