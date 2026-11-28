@@ -1,4 +1,4 @@
-import { App, Plugin, Setting, SettingTab, PluginSettingTab, Editor, EditorSuggest, TFile } from 'obsidian';
+import { App, Plugin, Notice, Setting, SettingTab, PluginSettingTab, Editor, EditorSuggest, TFile } from 'obsidian';
 import { parseMealFoodCodeBlock, FoodDatabase } from './parser';
 import { NurturerEditorSuggest } from './completions';
 import {
@@ -36,11 +36,19 @@ export default class NurturerPlugin extends Plugin {
 
     // Register codeblock processor with "nurturer" id
     // Renders original source with syntax highlighting + widget below (codeblock stays visible in live preview)
-    const nurturerProcessor = this.registerMarkdownCodeBlockProcessor('nurturer', (source, el, ctx) => {
+    this.registerMarkdownCodeBlockProcessor('nurturer', (source, el, ctx) => {
       // Try to read frontmatter from the current file for *N resolution
       const frontmatter = (ctx as any).file?.frontmatter ?? undefined;
 
       const result = parseMealFoodCodeBlock(source, frontmatter, this.foodDb);
+
+      // Show a notice with parsed result
+      new Notice(
+        `Parsed ${result.meals.length} meal(s) — Total: ${formatEnergy(
+          result.daily_totals.total_calories,
+          this.settings.energyUnit,
+        )}`,
+      );
 
       // Render the original codeblock source with syntax highlighting (stays visible)
       const pre = el.createEl('pre', { cls: 'nurturer-codeblock-source' });
@@ -85,7 +93,7 @@ export default class NurturerPlugin extends Plugin {
       const missingFat = Math.max(0, this.settings.goalFat - totals.total_fat);
       const missingCarbs = Math.max(0, this.settings.goalCarbs - totals.total_carbs);
 
-      const missingStr = `${formatVsGoal(missingCalories, 0, (v) => formatEnergy(v, this.settings.energyUnit))} / ${formatVsGoal(missingProtein, 0, formatGrams)} / ${formatVsGoal(missingFat, 0, formatGrams)} / ${formatVsGoal(missingCarbs, 0, formatGrams)}`;
+      const missingStr = `${formatEnergy(missingCalories, this.settings.energyUnit)} / ${formatGrams(missingProtein)} / ${formatGrams(missingFat)} / ${formatGrams(missingCarbs)}`;
 
       widget.createDiv({ text: `Total: ${formatVsGoal(totals.total_calories, this.settings.goalCalories, (v) => formatEnergy(v, this.settings.energyUnit))}` });
       widget.createDiv({ text: `Protein: ${formatVsGoal(totals.total_protein, this.settings.goalProtein, formatGrams)}` });
@@ -107,7 +115,7 @@ export default class NurturerPlugin extends Plugin {
       const missingFat = Math.max(0, this.settings.goalFat - totals.total_fat);
       const missingCarbs = Math.max(0, this.settings.goalCarbs - totals.total_carbs);
 
-      const missingStr = `${formatVsGoal(missingCalories, 0, (v) => formatEnergy(v, this.settings.energyUnit))} / ${formatVsGoal(missingProtein, 0, formatGrams)} / ${formatVsGoal(missingFat, 0, formatGrams)} / ${formatVsGoal(missingCarbs, 0, formatGrams)}`;
+      const missingStr = `${formatEnergy(missingCalories, this.settings.energyUnit)} / ${formatGrams(missingProtein)} / ${formatGrams(missingFat)} / ${formatGrams(missingCarbs)}`;
 
       const widget = el.createDiv({ cls: 'nurturer-day-totals nurturer-minimal' });
 
@@ -244,6 +252,7 @@ class NurturerSettingTab extends PluginSettingTab {
 
     containerEl.createEl('h2', { text: 'Nurturer Settings' });
 
+    // Energy unit toggle
     new Setting(containerEl)
       .setName('Energy Unit')
       .setDesc('Toggle between kcal and kJ for energy display.')
@@ -260,6 +269,7 @@ class NurturerSettingTab extends PluginSettingTab {
 
     containerEl.createEl('h3', { text: 'Daily Goals' });
 
+    // Calorie goal
     new Setting(containerEl)
       .setName('Daily Calorie Goal')
       .setDesc('Target calories per day.')
@@ -276,6 +286,7 @@ class NurturerSettingTab extends PluginSettingTab {
           }),
       );
 
+    // Protein goal
     new Setting(containerEl)
       .setName('Daily Protein Goal')
       .setDesc('Target protein in grams per day.')
@@ -292,6 +303,7 @@ class NurturerSettingTab extends PluginSettingTab {
           }),
       );
 
+    // Fat goal
     new Setting(containerEl)
       .setName('Daily Fat Goal')
       .setDesc('Target fat in grams per day.')
@@ -308,6 +320,7 @@ class NurturerSettingTab extends PluginSettingTab {
           }),
       );
 
+    // Carbs goal
     new Setting(containerEl)
       .setName('Daily Carbs Goal')
       .setDesc('Target carbs in grams per day.')
@@ -326,6 +339,7 @@ class NurturerSettingTab extends PluginSettingTab {
 
     containerEl.createEl('h3', { text: 'Food Notes Folder' });
 
+    // Food notes folder path
     new Setting(containerEl)
       .setName('Food Notes Folder')
       .setDesc('Folder path where food notes are stored (e.g. "Food/Entries"). Relative to vault root.')
