@@ -95,73 +95,43 @@ export default class NurturerPlugin extends Plugin {
     // Register editor suggest for nurturer codeblocks (dropdown completions)
     this.registerEditorSuggest(new NurturerEditorSuggest(this.app));
 
-    // Register codeblock processor with "nurturer" id
-    // Renders original source with syntax highlighting + widget below (codeblock stays visible in live preview)
-    this.registerMarkdownCodeBlockProcessor('nurturer', (source, el, ctx) => {
-      // Try to read frontmatter from the current file for *N resolution
-      const frontmatter = (ctx as any).file?.frontmatter ?? undefined;
+    // Reading view only: in Live Preview the block stays editable text
+    this.registerMarkdownPostProcessor((element) => {
+      for (const code of Array.from(element.querySelectorAll('code.language-nurturer'))) {
+        const pre = code.parentElement!;
+        const source = (code.textContent ?? '').replace(/\n$/, '');
+        pre.empty();
+        pre.className = 'nurturer'; // drops the language class
 
-      const result = parseMealFoodCodeBlock(source, frontmatter, this.foodDb);
+        const sourcePath = this.app.workspace.getActiveFile()?.path ?? '';
 
-      // Show a notice with parsed result
-      new Notice(
-        `Parsed ${result.meals.length} meal(s) — Total: ${formatEnergy(
-          result.daily_totals.total_calories,
-          this.settings.energyUnit,
-        )}`,
-      );
-
-      // Render the original codeblock source with span-based syntax highlighting (stays visible)
-      const pre = el.createEl('pre', { cls: 'nurturer-codeblock' });
-
-      // Split source into lines and render each using shared tokenize()
-      const lines = source.split('\n');
-      const sourcePath = ctx.sourcePath;
-      for (const line of lines) {
-        let pos = 0;
-        for (const t of tokenize(line)) {
-          pre.appendText(line.slice(pos, t.from));
-          const text = line.slice(t.from, t.to);
-          if (t.cls === 'nur-food') {
-            const folder = this.settings.foodNotesFolder;
-            const target = folder ? `${folder}/${text.trim()}.md` : `${text.trim()}.md`;
-            const file = this.app.vault.getFileByPath(target);
-            if (file) {
-              const a = pre.createEl('a', { cls: 'internal-link', text, href: file.path });
-              a.addEventListener('click', (evt) => {
-                evt.preventDefault();
-                evt.stopPropagation();
-                this.app.workspace.openLinkText(file.path, sourcePath, Keymap.isModEvent(evt));
-              });
+        for (const line of source.split('\n')) {
+          let pos = 0;
+          for (const t of tokenize(line)) {
+            pre.appendText(line.slice(pos, t.from));
+            const text = line.slice(t.from, t.to);
+            if (t.cls === 'nur-food') {
+              const folder = this.settings.foodNotesFolder;
+              const target = folder ? `${folder}/${text.trim()}.md` : `${text.trim()}.md`;
+              const file = this.app.vault.getFileByPath(target);
+              if (file) {
+                const a = pre.createEl('a', { cls: 'internal-link', text, href: file.path });
+                a.addEventListener('click', (evt) => {
+                  evt.preventDefault();
+                  evt.stopPropagation();
+                  this.app.workspace.openLinkText(file.path, sourcePath, Keymap.isModEvent(evt));
+                });
+              } else {
+                pre.createSpan({ cls: t.cls, text });
+              }
             } else {
               pre.createSpan({ cls: t.cls, text });
             }
-          } else {
-            pre.createSpan({ cls: t.cls, text });
+            pos = t.to;
           }
-          pos = t.to;
+          pre.appendText(line.slice(pos) + '\n');
         }
-        pre.appendText(line.slice(pos) + '\n');
       }
-
-      // Render day totals widget below codeblock
-      const totals = result.daily_totals;
-      const widget = el.createDiv({ cls: 'nurturer-day-totals' });
-
-      const missingCalories = Math.max(0, this.settings.goalCalories - totals.total_calories);
-      const missingProtein = Math.max(0, this.settings.goalProtein - totals.total_protein);
-      const missingFat = Math.max(0, this.settings.goalFat - totals.total_fat);
-      const missingCarbs = Math.max(0, this.settings.goalCarbs - totals.total_carbs);
-
-      const missingStr = `${formatEnergy(missingCalories, this.settings.energyUnit)} / ${formatGrams(missingProtein)} / ${formatGrams(missingFat)} / ${formatGrams(missingCarbs)}`;
-
-      widget.createDiv({ text: `Total: ${formatVsGoal(totals.total_calories, this.settings.goalCalories, (v) => formatEnergy(v, this.settings.energyUnit))}` });
-      widget.createDiv({ text: `Protein: ${formatVsGoal(totals.total_protein, this.settings.goalProtein, formatGrams)}` });
-      widget.createDiv({ text: `Fat: ${formatVsGoal(totals.total_fat, this.settings.goalFat, formatGrams)}` });
-      widget.createDiv({ text: `Carbs: ${formatVsGoal(totals.total_carbs, this.settings.goalCarbs, formatGrams)}` });
-      widget.createDiv({ text: `Missing: ${missingStr}` });
-
-      console.log('Parsed nutrition data:', result);
     });
 
     this.registerMarkdownCodeBlockProcessor('macros-min', (source, el, ctx) => {
