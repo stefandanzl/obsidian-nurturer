@@ -1,17 +1,74 @@
-import { App, Keymap, Plugin, Notice, Setting, SettingTab, PluginSettingTab, Editor, EditorSuggest, TFile } from 'obsidian';
+import { App, Keymap, Plugin, Setting, SettingTab, PluginSettingTab, Editor, EditorSuggest, TFile, HoverPopover } from 'obsidian';
 import { RangeSetBuilder } from '@codemirror/state';
-import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate } from '@codemirror/view';
+import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate, WidgetType } from '@codemirror/view';
 import { parseMealFoodCodeBlock, FoodDatabase } from './parser';
+import { renderDayTotals } from './renderer';
 import { NurturerEditorSuggest } from './completions';
 import {
   NurturerSettings,
   DEFAULT_SETTINGS,
-  formatEnergy,
   formatGrams,
-  formatVsGoal,
 } from './settings';
 
 type Token = { from: number; to: number; cls: string; href?: string };
+
+/**
+ * CM6 block widget rendered directly below a nurturer codeblock in the editor.
+ * Shows the day totals (TOTAL / GOAL (PERCENT%)) with gradient colors.
+ */
+class TotalsWidget extends WidgetType {
+  constructor(
+    private plugin: NurturerPlugin,
+    private startLine: number, // 1-indexed line of opening fence
+    private endLine: number,   // 1-indexed line of closing fence
+  ) {
+    super();
+  }
+
+  toDOM(view: EditorView): HTMLElement {
+    const doc = view.state.doc;
+    const lines: string[] = [];
+    for (let i = this.startLine; i <= this.endLine; i++) {
+      lines.push(doc.line(i - 1).text);
+    }
+    // Strip fence lines (first and last) to get just the codeblock content
+    const content = lines.slice(1, -1).join('\n');
+
+    const frontmatter = this.plugin.app.metadataCache.getFileCache(
+      this.plugin.app.workspace.getActiveFile() ?? undefined,
+    )?.frontmatter;
+
+    const result = parseMealFoodCodeBlock(content, frontmatter, this.plugin.foodDb);
+    const totals = result.daily_totals;
+
+    const el = document.createElement('div');
+    el.className = 'nurturer-day-totals';
+    renderDayTotals(
+      totals.total_calories,
+      totals.total_protein,
+      totals.total_fat,
+      totals.total_carbs,
+      this.plugin.settings.goalCalories,
+      this.plugin.settings.goalProtein,
+      this.plugin.settings.goalFat,
+      this.plugin.settings.goalCarbs,
+      el,
+    );
+    return el;
+  }
+
+  estimateHeight(): number {
+    return 60;
+  }
+
+  eq(other: WidgetType): boolean {
+    return other instanceof TotalsWidget;
+  }
+
+  updateDOM(dom: HTMLElement, view: EditorView, from: this): boolean {
+    return false;
+  }
+}
 
 // Shared by editor (CM6 decorations) and rendered view (DOM spans).
 // Offsets are relative to the line, sorted ascending.
@@ -47,10 +104,12 @@ function decorate(
   view: EditorView,
   foodNotesFolder: string | undefined,
   existingFoodFiles: Set<string>,
+  plugin: NurturerPlugin,
 ): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   let fence: string | null = null;
   let ours = false;
+  let blockStartLine = 0;
 
   for (let n = 1; n <= view.state.doc.lines; n++) {
     const line = view.state.doc.line(n);
@@ -60,9 +119,30 @@ function decorate(
       if (m) {
         fence = m[1];
         ours = m[2].trim() === 'nurturer';
+        blockStartLine = n;
       }
     } else if (m && m[1].startsWith(fence) && m[2] === '') {
       fence = null;
+      if (ours) {
+        // Tokenize the closing fence line too
+        for (const t of tokenize(line.text, foodNotesFolder, existingFoodFiles)) {
+          builder.add(
+            line.from + t.from,
+            line.from + t.to,
+            Decoration.mark({
+              class: t.cls,
+              attributes: t.href ? { 'data-nur-href': t.href } : undefined,
+            }),
+          );
+        }
+        // Add totals widget directly after the closing fence
+        const endPos = line.to;
+        builder.add(endPos, endPos, Decoration.widget({
+          widget: new TotalsWidget(plugin, blockStartLine, n),
+          
+        }));
+      }
+      ours = false;
     } else if (ours) {
       for (const t of tokenize(line.text, foodNotesFolder, existingFoodFiles)) {
         builder.add(
@@ -112,7 +192,7 @@ function isInsideNurturerBlock(editor: Editor, line: number): boolean {
 
 export default class NurturerPlugin extends Plugin {
   settings: NurturerSettings = DEFAULT_SETTINGS;
-  private foodDb: FoodDatabase = {};
+  foodDb: FoodDatabase = {};
   private existingFoodFiles: Set<string> = new Set();
 
   async onload() {
@@ -121,98 +201,29 @@ export default class NurturerPlugin extends Plugin {
     // Load settings
     await this.loadSettings();
 
-    // const init = () => { /* your code */ };
     if (this.app.workspace.layoutReady) this.reloadFoodDb();
     else this.app.workspace.onLayoutReady(() => this.reloadFoodDb());
-    // Load food database from configured folder using Obsidian metadata cache
-    //await this.reloadFoodDb();
 
     // Register settings tab
     this.addSettingTab(new NurturerSettingTab(this.app, this));
 
-    // Register hover link source for food names (enables [[Food]] hover popovers)
-    this.registerHoverLinkSource('nurturer', {
-      display: 'Food',
-      defaultMod: false,
-    });
-
     // Register editor suggest for food files after "- " at line start
     this.registerEditorSuggest(new NurturerEditorSuggest(this.app, this.settings.foodNotesFolder));
 
-    // Reading view only: in Live Preview the block stays editable text
-    this.registerMarkdownPostProcessor((element) => {
-      for (const code of Array.from(element.querySelectorAll('code.language-nurturer'))) {
-        const pre = code.parentElement!;
-        const source = (code.textContent ?? '').replace(/\n$/, '');
-        pre.empty();
-        pre.className = 'nurturer'; // drops the language class
-
-        const sourcePath = this.app.workspace.getActiveFile()?.path ?? '';
-
-        for (const line of source.split('\n')) {
-          let pos = 0;
-          for (const t of tokenize(line, this.settings.foodNotesFolder, this.existingFoodFiles)) {
-            pre.appendText(line.slice(pos, t.from));
-            const text = line.slice(t.from, t.to);
-            if (t.cls === 'nur-food') {
-              const file = this.app.vault.getFileByPath(t.href);
-              if (file) {
-                const a = pre.createEl('a', { cls: 'internal-link', text, href: file.path });
-                a.addEventListener('click', (evt) => {
-                  evt.preventDefault();
-                  evt.stopPropagation();
-                  this.app.workspace.openLinkText(file.path, sourcePath, Keymap.isModEvent(evt));
-                });
-              } else {
-                pre.createSpan({ cls: t.cls, text });
-              }
-            } else {
-              pre.createSpan({ cls: t.cls, text });
-            }
-            pos = t.to;
-          }
-          pre.appendText(line.slice(pos) + '\n');
-        }
-      }
-    });
-
-    this.registerMarkdownCodeBlockProcessor('macros-min', (source, el, ctx) => {
-      const frontmatter = (ctx as any).file?.frontmatter ?? undefined;
-      const result = parseMealFoodCodeBlock(source, frontmatter, this.foodDb);
-
-      const totals = result.daily_totals;
-
-      const missingCalories = Math.max(0, this.settings.goalCalories - totals.total_calories);
-      const missingProtein = Math.max(0, this.settings.goalProtein - totals.total_protein);
-      const missingFat = Math.max(0, this.settings.goalFat - totals.total_fat);
-      const missingCarbs = Math.max(0, this.settings.goalCarbs - totals.total_carbs);
-
-      const missingStr = `${formatEnergy(missingCalories, this.settings.energyUnit)} / ${formatGrams(missingProtein)} / ${formatGrams(missingFat)} / ${formatGrams(missingCarbs)}`;
-
-      const widget = el.createDiv({ cls: 'nurturer-day-totals nurturer-minimal' });
-
-      widget.createDiv({ text: `Total: ${formatVsGoal(totals.total_calories, this.settings.goalCalories, (v) => formatEnergy(v, this.settings.energyUnit))}` });
-      widget.createDiv({ text: `Protein: ${formatVsGoal(totals.total_protein, this.settings.goalProtein, formatGrams)}` });
-      widget.createDiv({ text: `Fat: ${formatVsGoal(totals.total_fat, this.settings.goalFat, formatGrams)}` });
-      widget.createDiv({ text: `Carbs: ${formatVsGoal(totals.total_carbs, this.settings.goalCarbs, formatGrams)}` });
-      widget.createDiv({ text: `Missing: ${missingStr}` });
-
-      console.log('Parsed nutrition data (minimal):', result);
-    });
-
-    // Editor-time syntax highlighting via CodeMirror 6 decorations
+    // Editor-time syntax highlighting + totals widget + hover previews via CodeMirror 6
     const foodNotesFolder = this.settings.foodNotesFolder;
     const existingFoodFiles = this.existingFoodFiles;
+    const plugin = this; // capture for inner classes
     this.registerEditorExtension(
       ViewPlugin.fromClass(
         class {
           decorations: DecorationSet;
           constructor(view: EditorView) {
-            this.decorations = decorate(view, foodNotesFolder, existingFoodFiles);
+            this.decorations = decorate(view, foodNotesFolder, existingFoodFiles, plugin);
           }
           update(u: ViewUpdate) {
             if (u.docChanged) {
-              this.decorations = decorate(u.view, foodNotesFolder, existingFoodFiles);
+              this.decorations = decorate(u.view, foodNotesFolder, existingFoodFiles, plugin);
             }
           }
         },
@@ -226,25 +237,42 @@ export default class NurturerPlugin extends Plugin {
               evt.preventDefault();
               const href = el.getAttribute('data-nur-href');
               if (href) {
-                const sourcePath = this.app.workspace.getActiveFile()?.path ?? '';
-                this.app.workspace.openLinkText(href, sourcePath, Keymap.isModEvent(evt));
+                const sourcePath = plugin.app.workspace.getActiveFile()?.path ?? '';
+                plugin.app.workspace.openLinkText(href, sourcePath, Keymap.isModEvent(evt));
               }
               return true;
             },
-            // Hover preview for food links
+            // Hover preview for food links in the editor (Live Preview / edit mode)
             mouseover: (evt: MouseEvent) => {
               const el = (evt.target as HTMLElement).closest('[data-nur-href]');
               if (!el) return;
               const href = el.getAttribute('data-nur-href');
               if (!href) return;
-              const file = this.app.vault.getFileByPath(href);
-              if (file) {
-                new Notice(
-                  `Opening: ${href}\n` +
-                  `Use Ctrl/Cmd+click to open the food note.`,
-                  2000,
-                );
-              }
+              const file = plugin.app.vault.getFileByPath(href);
+              if (!file) return;
+
+              const cache = plugin.app.metadataCache.getFileCache(file);
+              const fm = cache?.frontmatter ?? {};
+              const calories = Number(fm.calories ?? 0);
+              const protein = Number(fm.protein ?? 0);
+              const fat = Number(fm.fat ?? 0);
+              const carbs = Number(fm.carbs ?? 0);
+              const serving = fm.serving_size ?? fm.default_serving_size ?? 100;
+
+              const popover = new HoverPopover(el as any, el as HTMLElement, 150);
+              popover.hoverEl.empty();
+              popover.hoverEl.createEl('div', { text: file.basename, cls: 'nurturer-hover-title' });
+              popover.hoverEl.createEl('div', { text: `${Math.round(calories)} kcal`, cls: 'nurturer-hover-value' });
+              popover.hoverEl.createEl('div', { text: `Protein: ${Math.round(protein)}g`, cls: 'nurturer-hover-value' });
+              popover.hoverEl.createEl('div', { text: `Fat: ${Math.round(fat)}g`, cls: 'nurturer-hover-value' });
+              popover.hoverEl.createEl('div', { text: `Carbs: ${Math.round(carbs)}g`, cls: 'nurturer-hover-value' });
+              popover.hoverEl.createEl('div', { text: `Serving: ${serving}g`, cls: 'nurturer-hover-serving' });
+
+              const hide = () => {
+                popover.unload();
+                el.removeEventListener('mouseleave', hide);
+              };
+              el.addEventListener('mouseleave', hide);
             },
           },
         },
@@ -260,8 +288,7 @@ export default class NurturerPlugin extends Plugin {
         if (!isInsideNurturerBlock(editor, cursor.line + 1)) return false;
 
         if (checking) {
-         // return editor.somethingSelected();
-           return isInsideNurturerBlock(editor, cursor.line + 1);
+          return isInsideNurturerBlock(editor, cursor.line + 1);
         }
         const selections = editor.listSelections();
         const ranges = selections.map((s) => ({ anchor: s.anchor, head: s.head }));
@@ -272,7 +299,6 @@ export default class NurturerPlugin extends Plugin {
           const startLine = Math.min(from, to);
           const endLine = Math.max(from, to);
 
-          // Use the first line to determine the direction
           const firstLine = editor.getLine(startLine);
           const shouldComment = !firstLine.trimStart().startsWith('#');
 
@@ -283,7 +309,6 @@ export default class NurturerPlugin extends Plugin {
             const indent = line.slice(0, line.indexOf(trimmed));
 
             if (shouldComment) {
-              // Add # at start if not already there
               if (!trimmed.startsWith('#')) {
                 editor.replaceRange(
                   '# ' + line,
@@ -292,7 +317,6 @@ export default class NurturerPlugin extends Plugin {
                 );
               }
             } else {
-              // Remove # at start if present
               if (trimmed.startsWith('#')) {
                 const afterHash = trimmed.replace(/^#\s*/, '');
                 editor.replaceRange(
@@ -314,7 +338,7 @@ export default class NurturerPlugin extends Plugin {
 
   async reloadFoodDb() {
     const folder = this.settings.foodNotesFolder?.trim();
-      this.foodDb = {};
+    this.foodDb = {};
     if (!folder) {
       return;
     }
@@ -324,7 +348,7 @@ export default class NurturerPlugin extends Plugin {
     const folderObj = this.app.vault.getFolderByPath(folder);
     if (!folderObj) {
       console.log('Nurturer: Folder not found:', folder);
-      console.log('Nurturer: Original setting:', this.settings.foodNotesFolder );
+      console.log('Nurturer: Original setting:', this.settings.foodNotesFolder);
       return;
     }
 
@@ -334,7 +358,6 @@ export default class NurturerPlugin extends Plugin {
 
       this.existingFoodFiles.add(file.path);
 
-      // Use Obsidian metadata cache instead of raw YAML parsing
       const cache = this.app.metadataCache.getFileCache(file);
       if (!cache || !cache.frontmatter) continue;
 
