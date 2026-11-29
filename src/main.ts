@@ -369,7 +369,7 @@ export default class NurturerPlugin extends Plugin {
       if (!name) continue;
 
       const nutrition: Record<string, unknown> = {};
-      for (const key of ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar', 'saturated_fat', 'serving_size']) {
+      for (const key of ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar', 'saturated_fat', 'serving_size', 'default_serving_size']) {
         if (fm[key] !== undefined && fm[key] !== '') {
           const num = parseFloat(String(fm[key]));
           if (!isNaN(num)) {

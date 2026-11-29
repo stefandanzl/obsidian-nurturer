@@ -271,16 +271,32 @@ export function parseMealFoodCodeBlock(
 
       if (!name) continue;
 
-      // Determine effective grams: grams * multiplier if both, or grams * defaultServingSize if *N only
+      // Determine effective grams: grams * multiplier if both, or serving size if *N only
       let effectiveGrams: number;
       if (grams !== null && multiplier !== null) {
         effectiveGrams = grams * multiplier;
       } else if (grams !== null) {
         effectiveGrams = grams;
       } else if (multiplier !== null) {
-        effectiveGrams = defaultServingSize * multiplier;
+        // Multiplier-only syntax (- Food: *N): use food note's default_serving_size
+        // If no food note or no default_serving_size, warn and fall back to 100g * multiplier
+        effectiveGrams = 100 * multiplier;
+        if (foodDb) {
+          const lookupName = name.toLowerCase();
+          const foodData = foodDb[lookupName];
+          if (foodData) {
+            const foodServingSize = foodData.default_serving_size ?? foodData.serving_size;
+            if (foodServingSize !== undefined && foodServingSize !== null) {
+              effectiveGrams = Number(foodServingSize) * multiplier;
+            } else {
+              console.warn(
+                `Nurturer: The food "${name}" does not have a default_serving_size frontmatter value defined. Falling back to 100g * ${multiplier}.`,
+              );
+            }
+          }
+        }
       } else {
-        // No grams or multiplier specified — default to defaultServingSize
+        // No grams or multiplier specified — default to daily log's defaultServingSize
         effectiveGrams = defaultServingSize;
       }
 
