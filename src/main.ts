@@ -29,7 +29,9 @@ class TotalsWidget extends WidgetType {
     const doc = view.state.doc;
     const lines: string[] = [];
     for (let i = this.startLine; i <= this.endLine; i++) {
-      lines.push(doc.line(i - 1).text);
+      if (i >= 1 && i <= doc.lines) {
+        lines.push(doc.line(i).text);
+      }
     }
     // Strip fence lines (first and last) to get just the codeblock content
     const content = lines.slice(1, -1).join('\n');
@@ -257,7 +259,7 @@ export default class NurturerPlugin extends Plugin {
               const protein = Number(fm.protein ?? 0);
               const fat = Number(fm.fat ?? 0);
               const carbs = Number(fm.carbs ?? 0);
-              const serving = fm.serving_size ?? fm.default_serving_size ?? 100;
+              const serving = fm.default_serving_size ?? fm.serving_size ?? 100;
 
               const popover = new HoverPopover(el as any, el as HTMLElement, 150);
               popover.hoverEl.empty();
@@ -267,7 +269,7 @@ export default class NurturerPlugin extends Plugin {
               container.createEl('div', { text: `Protein: ${Math.round(protein)}g`, cls: 'nurturer-hover-value' });
               container.createEl('div', { text: `Fat: ${Math.round(fat)}g`, cls: 'nurturer-hover-value' });
               container.createEl('div', { text: `Carbs: ${Math.round(carbs)}g`, cls: 'nurturer-hover-value' });
-              container.createEl('div', { text: `Serving: ${serving}g`, cls: 'nurturer-hover-serving' });
+              container.createEl('div', { text: `Serving: ${serving}`, cls: 'nurturer-hover-serving' });
 
               const hide = () => {
                 popover.unload();

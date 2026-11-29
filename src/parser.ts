@@ -304,7 +304,7 @@ export function parseMealFoodCodeBlock(
               (baseNutrition as any)[key] = foodData[key] as number;
             }
           }
-          if (foodData.serving_size !== undefined && !grams) {
+          if (foodData.serving_size !== undefined && !grams && !multiplier) {
             effectiveGrams = foodData.serving_size as number;
           }
         }

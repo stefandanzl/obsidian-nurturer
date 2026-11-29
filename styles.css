@@ -158,6 +158,7 @@
 .nurturer-hover-container {
   display: flex;
   flex-direction: column;
+  margin: 10px;
 }
 
 .nurturer-codeblock-source {
