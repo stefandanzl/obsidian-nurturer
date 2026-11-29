@@ -103,23 +103,23 @@ export function renderDayTotals(
   const ca = formatComponent(carbs, goalCarbs, formatGrams);
 
   container.innerHTML = `
-    <div class="nurturer-day-totals">
-      <div class="nurturer-day-totals-row">
-        <span class="nurturer-day-totals-label">Total:</span>
-        ${cal.html}
-      </div>
-      <div class="nurturer-day-totals-row">
-        <span class="nurturer-day-totals-label">Protein:</span>
-        ${pro.html}
-      </div>
-      <div class="nurturer-day-totals-row">
-        <span class="nurturer-day-totals-label">Fat:</span>
-        ${fa.html}
-      </div>
-      <div class="nurturer-day-totals-row">
-        <span class="nurturer-day-totals-label">Carbs:</span>
-        ${ca.html}
-      </div>
-    </div>
+    <table class="nurturer-day-totals-table">
+      <tr class="nurturer-day-totals-row">
+        <td class="nurturer-day-totals-label">Total:</td>
+        <td class="nurturer-total-value">${cal.html}</td>
+      </tr>
+      <tr class="nurturer-day-totals-row">
+        <td class="nurturer-day-totals-label">Protein:</td>
+        <td class="nurturer-total-value">${pro.html}</td>
+      </tr>
+      <tr class="nurturer-day-totals-row">
+        <td class="nurturer-day-totals-label">Fat:</td>
+        <td class="nurturer-total-value">${fa.html}</td>
+      </tr>
+      <tr class="nurturer-day-totals-row">
+        <td class="nurturer-day-totals-label">Carbs:</td>
+        <td class="nurturer-total-value">${ca.html}</td>
+      </tr>
+    </table>
   `;
 }

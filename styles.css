@@ -67,35 +67,49 @@
 }
 
 .nurturer-day-totals {
-  line-height: 0.6;
+  line-height: 1.2;
   user-select: text;
   -webkit-user-select: text;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin: 0 auto;
+  margin: 0;
+  padding: 0;
 }
 
-.nurturer-day-totals.nurturer-minimal {
-  margin-top: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  background: transparent;
-  border: none;
+/* .nurturer-day-totals-table {
+  border-collapse: collapse;
   font-size: 0.8rem;
-}
-
+  margin: 0;
+  padding: 0;
+} */
+/* 
 .nurturer-day-totals-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  display: table-row;
+} */
+/* 
+.nurturer-day-totals-row td {
+  padding: 0 0.4rem;
+} */
+
+.nurturer-day-totals-row td.nurturer-day-totals-label {
+  text-align: left;
+  width: 6rem;
 }
 
-.nurturer-day-totals-row:last-child {}
+.nurturer-day-totals-row td.nurturer-total-value {
+  text-align: left;
+}
 
 .nurturer-day-totals-row span {
   user-select: text;
   -webkit-user-select: text;
 }
+
+/* .nurturer-day-totals.nurturer-minimal {
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: transparent;
+  border: none;
+  font-size: 0.8rem;
+} */
 
 .nurturer-day-totals-label {
   color: var(--text-muted);
@@ -103,7 +117,6 @@
 }
 
 .nurturer-day-totals-calories {
-  font-weight: 600;
   color: var(--text-normal);
 }
 
@@ -118,10 +131,12 @@
 .nurturer-day-totals-missing .nurturer-day-totals-label {
   color: var(--text-muted);
 }
-
+/* 
 .nurturer-total-value {
   font-weight: 600;
-}
+} */
+
+
 
 .nurturer-hover-title {
   font-weight: 600;
@@ -138,6 +153,11 @@
   font-size: 0.7rem;
   color: var(--text-muted);
   margin-top: 0.25rem;
+}
+
+.nurturer-hover-container {
+  display: flex;
+  flex-direction: column;
 }
 
 .nurturer-codeblock-source {

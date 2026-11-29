@@ -62,7 +62,7 @@ class TotalsWidget extends WidgetType {
   }
 
   eq(other: WidgetType): boolean {
-    return other instanceof TotalsWidget;
+    return false;
   }
 
   updateDOM(dom: HTMLElement, view: EditorView, from: this): boolean {
@@ -261,12 +261,13 @@ export default class NurturerPlugin extends Plugin {
 
               const popover = new HoverPopover(el as any, el as HTMLElement, 150);
               popover.hoverEl.empty();
-              popover.hoverEl.createEl('div', { text: file.basename, cls: 'nurturer-hover-title' });
-              popover.hoverEl.createEl('div', { text: `${Math.round(calories)} kcal`, cls: 'nurturer-hover-value' });
-              popover.hoverEl.createEl('div', { text: `Protein: ${Math.round(protein)}g`, cls: 'nurturer-hover-value' });
-              popover.hoverEl.createEl('div', { text: `Fat: ${Math.round(fat)}g`, cls: 'nurturer-hover-value' });
-              popover.hoverEl.createEl('div', { text: `Carbs: ${Math.round(carbs)}g`, cls: 'nurturer-hover-value' });
-              popover.hoverEl.createEl('div', { text: `Serving: ${serving}g`, cls: 'nurturer-hover-serving' });
+              const container = popover.hoverEl.createEl('div', { cls: 'nurturer-hover-container' });
+              container.createEl('div', { text: file.basename, cls: 'nurturer-hover-title' });
+              container.createEl('div', { text: `${Math.round(calories)} kcal`, cls: 'nurturer-hover-value' });
+              container.createEl('div', { text: `Protein: ${Math.round(protein)}g`, cls: 'nurturer-hover-value' });
+              container.createEl('div', { text: `Fat: ${Math.round(fat)}g`, cls: 'nurturer-hover-value' });
+              container.createEl('div', { text: `Carbs: ${Math.round(carbs)}g`, cls: 'nurturer-hover-value' });
+              container.createEl('div', { text: `Serving: ${serving}g`, cls: 'nurturer-hover-serving' });
 
               const hide = () => {
                 popover.unload();
