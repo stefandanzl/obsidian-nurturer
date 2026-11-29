@@ -63,13 +63,26 @@ function hslInterpolate(h1: number, s1: number, l1: number, h2: number, s2: numb
 }
 
 /**
- * Format a component line as "TOTAL / GOAL (PERCENT%)" with a color applied.
+ * Format a component line as "TOTAL / GOAL" with a color applied.
  */
 function formatComponent(total: number, goal: number, formatter: (v: number) => string): { html: string; pct: number } {
   const pct = goal > 0 ? (total / goal) * 100 : 0;
   const color = percentToColor(pct);
-  const html = `<span class="nurturer-total-value" style="color: ${color}">${formatter(total)} / ${formatter(goal)} (${Math.round(pct)}%)</span>`;
+  const html = `<span class="nurturer-total-value" style="color: ${color}">${formatter(total)} / ${formatter(goal)}</span>`;
   return { html, pct };
+}
+
+/**
+ * Format the missing/over line for a component.
+ */
+function formatMissing(total: number, goal: number, unit: string): string {
+  const diff = total - goal;
+  if (diff > 0) {
+    return `${Math.round(diff)} ${unit} over`;
+  } else if (diff < 0) {
+    return `${Math.round(-diff)} ${unit} missing`;
+  }
+  return `0 ${unit}`;
 }
 
 /**
@@ -102,23 +115,36 @@ export function renderDayTotals(
   const fa = formatComponent(fat, goalFat, formatGrams);
   const ca = formatComponent(carbs, goalCarbs, formatGrams);
 
+  const calMissing = formatMissing(calories, goalCalories, 'kcal');
+  const proMissing = formatMissing(protein, goalProtein, 'g');
+  const fatMissing = formatMissing(fat, goalFat, 'g');
+  const carbsMissing = formatMissing(carbs, goalCarbs, 'g');
+
   container.innerHTML = `
     <table class="nurturer-day-totals-table">
       <tr class="nurturer-day-totals-row">
-        <td class="nurturer-day-totals-label">Total:</td>
+        <td class="nurturer-day-totals-label">Calories:</td>
         <td class="nurturer-total-value">${cal.html}</td>
+        <td class="nurturer-total-value">${Math.round(cal.pct)}%</td>
+        <td class="nurturer-total-value">${calMissing}</td>
       </tr>
       <tr class="nurturer-day-totals-row">
         <td class="nurturer-day-totals-label">Protein:</td>
         <td class="nurturer-total-value">${pro.html}</td>
+        <td class="nurturer-total-value">${Math.round(pro.pct)}%</td>
+        <td class="nurturer-total-value">${proMissing}</td>
       </tr>
       <tr class="nurturer-day-totals-row">
         <td class="nurturer-day-totals-label">Fat:</td>
         <td class="nurturer-total-value">${fa.html}</td>
+        <td class="nurturer-total-value">${Math.round(fa.pct)}%</td>
+        <td class="nurturer-total-value">${fatMissing}</td>
       </tr>
       <tr class="nurturer-day-totals-row">
         <td class="nurturer-day-totals-label">Carbs:</td>
         <td class="nurturer-total-value">${ca.html}</td>
+        <td class="nurturer-total-value">${Math.round(ca.pct)}%</td>
+        <td class="nurturer-total-value">${carbsMissing}</td>
       </tr>
     </table>
   `;
