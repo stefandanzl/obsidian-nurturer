@@ -314,7 +314,7 @@ export default class NurturerPlugin extends Plugin {
             if (shouldComment) {
               if (!trimmed.startsWith('#')) {
                 editor.replaceRange(
-                  '# ' + line,
+                  '#' + line,
                   { line: i, ch: 0 },
                   { line: i, ch: line.length },
                 );
