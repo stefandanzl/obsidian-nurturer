@@ -1,6 +1,17 @@
 import { MealBlock, FoodItem, NutritionData, DayTotal, NutritionEntry } from './types';
 import { extractDefaultServingSize, buildFoodItem } from './serving';
-import { parseGrams } from './gram';
+import {
+  BLANK_RE,
+  HASH_COMMENT_RE,
+  MEAL_HEADER_RE,
+  ITEM_RE,
+  INLINE_COMMENT_RE,
+  MULTIPLIER_RE,
+  GRAMS_RE,
+  ID_RE,
+  NUTRITION_KEY_RE,
+  SLASH_COMMENT_RE,
+} from './const';
 
 /**
  * Nutrition data loaded from a food note's frontmatter.
@@ -26,45 +37,12 @@ export interface FoodDatabase {
 }
 
 /**
- * Parse a markdown code block (fenced or indented) into NutritionEntry.
- *
- * Supported format:
- *   ```nurturer
- *   id: 2026-01-15
- *   meal: Breakfast @08:30 // comment
- *
- *   - Oatmeal: 100g
- *   - Eggs: 200g *2
- *   - Toast: *3
- *   ```
- *
- * Grammar rules:
- *   - `id:` optional line — used as the entry identifier (verbatim, no auto date parsing)
- *   - `meal:` header starts a new meal block; supports @HH:MM time and // comments
- *   - Food lines: `- Food Name: Xg` — explicit grams
- *   - `- Food Name: *N` — multiplier using default_serving_size frontmatter
- *   - `- Food Name: Xg *N` — explicit grams × multiplier
- *   - `#` lines and blank/whitespace-only lines are skipped
- *   - Inline `//` comments preserved on meal and food lines
- */
-
-const MEAL_HEADER_RE = /^meal:\s*(.+?)(?:\s+@(\d{1,2}:\d{2}))?(?:\s*\/\/(.*))?$/i;
-const ITEM_RE = /^-\s+(.+?)(?:\s*:\s*(.*))?$/;
-const GRAMS_RE = /(\d+(?:\.\d+)?)\s*g/i;
-const MULTIPLIER_RE = /\*(\d+(?:\.\d+)?)\b/i;
-const NUTRITION_KEY_RE = /^\s*(calories|protein|carbs|fat|fiber|sugar|saturated_fat):\s*(.+)$/i;
-const BLANK_RE = /^\s*$/;
-const HASH_COMMENT_RE = /^\s*#/;
-const INLINE_COMMENT_RE = /\s*\/\/.*$/;
-const ID_RE = /^id:\s*(.+)$/i;
-
-/**
  * Determine if a line should be skipped (blank or comment).
  */
 export function shouldSkipLine(line: string): boolean {
   const trimmed = line.trim();
   if (BLANK_RE.test(trimmed)) return true;
-  if (/^\s*\/\/.*$/.test(trimmed)) return true;
+  if (SLASH_COMMENT_RE.test(trimmed)) return true;
   if (HASH_COMMENT_RE.test(trimmed)) return true;
   return false;
 }
@@ -89,7 +67,7 @@ export function extractMealName(line: string): string {
  */
 export function extractMealTime(line: string): string | null {
   const match = line.match(MEAL_HEADER_RE);
-  return match ? match[2] ?? null : null;
+  return match ? (match[2] ?? null) : null;
 }
 
 /**
@@ -324,7 +302,7 @@ export function parseMealFoodCodeBlock(
       const lastItem = currentItems[currentItems.length - 1];
       if (key in lastItem.nutrition) {
         const oldVal = (lastItem.nutrition as any)[key];
-        ;(lastItem.nutrition as any)[key] = val;
+        (lastItem.nutrition as any)[key] = val;
       }
       continue;
     }

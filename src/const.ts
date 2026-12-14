@@ -24,3 +24,50 @@ export const FRONTMATTER_KEYS = {
 
 export type FoodFrontmatterKey = keyof typeof FRONTMATTER_KEYS;
 export const FOOD_FRONTMATTER_KEYS = Object.values(FRONTMATTER_KEYS) as string[];
+
+/**
+ * Parse a markdown code block (fenced or indented) into NutritionEntry.
+ *
+ * Supported format:
+ *   ```nurturer
+ *   id: 2026-01-15
+ *   meal: Breakfast @08:30 // comment
+ *
+ *   - Oatmeal: 100g
+ *   - Eggs: 200g *2
+ *   - Toast: *3
+ *   ```
+ *
+ * Grammar rules:
+ *   - `id:` optional line — used as the entry identifier (verbatim, no auto date parsing)
+ *   - `meal:` header starts a new meal block; supports @HH:MM time and // comments
+ *   - Food lines: `- Food Name: Xg` — explicit grams
+ *   - `- Food Name: *N` — multiplier using default_serving_size frontmatter
+ *   - `- Food Name: Xg *N` — explicit grams × multiplier
+ *   - `#` lines and blank/whitespace-only lines are skipped
+ *   - Inline `//` comments preserved on meal and food lines
+ */
+
+export const MEAL_HEADER_RE = /^meal:\s*(.+?)(?:\s+@(\d{1,2}:\d{2}))?(?:\s*\/\/(.*))?$/i;
+export const ITEM_RE = /^-\s+(.+?)(?:\s*:\s*(.*))?$/;
+export const GRAMS_RE = /(\d+(?:\.\d+)?)\s*g/i;
+export const MULTIPLIER_RE = /\*(\d+(?:\.\d+)?)\b/i;
+export const NUTRITION_KEY_RE = /^\s*(calories|protein|carbs|fat|fiber|sugar|saturated_fat):\s*(.+)$/i;
+export const BLANK_RE = /^\s*$/;
+export const HASH_COMMENT_RE = /^\s*#/;
+export const INLINE_COMMENT_RE = /\s*\/\/.*$/;
+export const ID_RE = /^id:\s*(.+)$/i;
+
+// renderer.ts
+export const SUGGEST_TRIGGER_RE = /^-\s*([^\n]*)$/;
+export const MEAL_LINE_RE = /^meal:|@\d{2}:\d{2}/g;
+export const CODE_BLOCK_RE = /^\s*(`{3,}|~{3,})\s*(.*)$/;
+export const COMMENT_LINE_RE = /^\s*#/;
+export const FOOD_ENTRY_RE = /^(-\s*)([^:]+):/;
+
+// parser.ts
+export const SLASH_COMMENT_RE = /^\s*\/\/.*$/;
+
+// utils.ts
+//export const CODE_BLOCK_RE = /^\s*(`{3,}|~{3,})\s*(.*)$/
+export const GRAMS_NUMBER_RE = /(\d+(\.\d+)?)/;

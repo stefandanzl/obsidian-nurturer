@@ -1,3 +1,11 @@
+import { RangeSetBuilder } from '@codemirror/state';
+import { Decoration, DecorationSet, EditorView, WidgetType } from '@codemirror/view';
+import { parseMealFoodCodeBlock } from './parser';
+import { Token } from './types';
+import { formatCalories, formatComponent, formatGrams, formatMissing } from './utils';
+import NurturerPlugin from './main';
+import { CODE_BLOCK_RE, COMMENT_LINE_RE, FOOD_ENTRY_RE, MEAL_LINE_RE } from './const';
+
 /**
  * Renders day totals after the codeblock.
  * Uses the parsed day total structure from the types module.
@@ -6,84 +14,6 @@
  * gradient from red (too low) through orange/yellow to green (~100%) and
  * blue (above 100%).
  */
-
-function formatCalories(calories: number): string {
-  return `${Math.round(calories)} kcal`;
-}
-
-function formatGrams(grams: number): string {
-  return `${Math.round(grams)}g`;
-}
-
-/**
- * Map a percentage (0-150+) to a color along a gradient:
- *   red   → too low (< 25%)
- *   orange→ low (~50%)
- *   yellow→ mid (~75%)
- *   green → on target (~100%)
- *   blue  → above target (> 100%)
- *
- * Returns an HSL string suitable for CSS color.
- */
-function percentToColor(pct: number): string {
-  // Clamp to 0-150 for gradient purposes
-  const clamped = Math.max(0, Math.min(150, pct));
-
-  if (clamped < 25) {
-    // Red → Orange (0% red, 25% orange)
-    const t = clamped / 25;
-    return hslInterpolate(0, 100, 50, 30, 100, 50, t); // red to orange
-  } else if (clamped < 50) {
-    // Orange → Yellow
-    const t = (clamped - 25) / 25;
-    return hslInterpolate(30, 100, 50, 60, 100, 50, t);
-  } else if (clamped < 75) {
-    // Yellow → Green
-    const t = (clamped - 50) / 25;
-    return hslInterpolate(60, 100, 50, 120, 100, 50, t);
-  } else if (clamped < 100) {
-    // Green → slightly lighter green approaching target
-    const t = (clamped - 75) / 25;
-    return hslInterpolate(120, 100, 50, 100, 80, 50, t);
-  } else {
-    // Green → Blue (above 100%)
-    const t = Math.min(1, (clamped - 100) / 50);
-    return hslInterpolate(100, 80, 50, 220, 100, 50, t);
-  }
-}
-
-/**
- * Interpolate between two HSL colors.
- */
-function hslInterpolate(h1: number, s1: number, l1: number, h2: number, s2: number, l2: number, t: number): string {
-  const h = h1 + (h2 - h1) * t;
-  const s = s1 + (s2 - s1) * t;
-  const l = l1 + (l2 - l1) * t;
-  return `hsl(${h}, ${s}%, ${l}%)`;
-}
-
-/**
- * Format a component line as "TOTAL / GOAL" with a color applied.
- */
-function formatComponent(total: number, goal: number, formatter: (v: number) => string): { html: string; pct: number } {
-  const pct = goal > 0 ? (total / goal) * 100 : 0;
-  const color = percentToColor(pct);
-  const html = `<span class="nurturer-total-value" style="color: ${color}">${formatter(total)} / ${formatter(goal)}</span>`;
-  return { html, pct };
-}
-
-/**
- * Format the missing/over line for a component.
- */
-function formatMissing(total: number, goal: number, unit: string): string {
-  const diff = total - goal;
-  if (diff > 0) {
-    return `${Math.round(diff)} ${unit} over`;
-  } else if (diff < 0) {
-    return `${Math.round(-diff)} ${unit} missing`;
-  }
-  return `0 ${unit}`;
-}
 
 /**
  * Renders day totals after the codeblock.
@@ -148,4 +78,162 @@ export function renderDayTotals(
       </tr>
     </table>
   `;
+}
+
+/**
+ * CM6 block widget rendered directly below a nurturer codeblock in the editor.
+ * Shows the day totals (TOTAL / GOAL (PERCENT%)) with gradient colors.
+ */
+class TotalsWidget extends WidgetType {
+  constructor(
+    private plugin: NurturerPlugin,
+    private startLine: number, // 1-indexed line of opening fence
+    private endLine: number, // 1-indexed line of closing fence
+  ) {
+    super();
+  }
+
+  toDOM(view: EditorView): HTMLElement {
+    const doc = view.state.doc;
+    const lines: string[] = [];
+    for (let i = this.startLine; i <= this.endLine; i++) {
+      if (i >= 1 && i <= doc.lines) {
+        lines.push(doc.line(i).text);
+      }
+    }
+    // Strip fence lines (first and last) to get just the codeblock content
+    const content = lines.slice(1, -1).join('\n');
+
+    const frontmatter = this.plugin.app.metadataCache.getFileCache(
+      this.plugin.app.workspace.getActiveFile() ?? undefined,
+    )?.frontmatter;
+
+    const result = parseMealFoodCodeBlock(content, frontmatter, this.plugin.foodDb);
+    const totals = result.daily_totals;
+
+    const el = document.createElement('div');
+    el.className = 'nurturer-day-totals';
+    renderDayTotals(
+      totals.total_calories,
+      totals.total_protein,
+      totals.total_fat,
+      totals.total_carbs,
+      this.plugin.settings.goalCalories,
+      this.plugin.settings.goalProtein,
+      this.plugin.settings.goalFat,
+      this.plugin.settings.goalCarbs,
+      el,
+    );
+    return el;
+  }
+
+  estimateHeight(): number {
+    return 60;
+  }
+
+  eq(other: WidgetType): boolean {
+    return false;
+  }
+
+  updateDOM(dom: HTMLElement, view: EditorView, from: this): boolean {
+    return false;
+  }
+}
+
+// Shared by editor (CM6 decorations) and rendered view (DOM spans).
+// Offsets are relative to the line, sorted ascending.
+function tokenize(line: string, foodNotesFolder?: string, existingFoodFiles?: Set<string>): Token[] {
+  if (COMMENT_LINE_RE.test(line)) return [{ from: 0, to: line.length, cls: 'nur-comment' }];
+
+  const tokens: Token[] = [];
+  const c = line.indexOf('//');
+  const code = c < 0 ? line : line.slice(0, c);
+  const food = code.match(FOOD_ENTRY_RE);
+
+  if (food) {
+    const from = food[1].length;
+    const name = food[2];
+    const target = foodNotesFolder ? `${foodNotesFolder}/${name.trim()}.md` : `${name.trim()}.md`;
+    const exists = existingFoodFiles ? existingFoodFiles.has(target) : false;
+    tokens.push({
+      from,
+      to: from + name.length,
+      cls: exists ? 'nur-food' : 'nur-food-missing',
+      href: target,
+    });
+  } else {
+    for (const m of code.matchAll(MEAL_LINE_RE)) {
+      tokens.push({
+        from: m.index!,
+        to: m.index! + m[0].length,
+        cls: m[0] === 'meal:' ? 'nur-keyword' : 'nur-time',
+      });
+    }
+  }
+
+  if (c >= 0) tokens.push({ from: c, to: line.length, cls: 'nur-comment' });
+  return tokens;
+}
+
+export function decorate(
+  view: EditorView,
+  foodNotesFolder: string | undefined,
+  existingFoodFiles: Set<string>,
+  plugin: NurturerPlugin,
+): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>();
+  let fence: string | null = null;
+  let ours = false;
+  let blockStartLine = 0;
+
+  for (let n = 1; n <= view.state.doc.lines; n++) {
+    const line = view.state.doc.line(n);
+    const m = line.text.match(CODE_BLOCK_RE);
+
+    if (fence === null) {
+      if (m) {
+        fence = m[1];
+        ours = m[2].trim() === 'nurturer';
+        blockStartLine = n;
+      }
+    } else if (m && m[1].startsWith(fence) && m[2] === '') {
+      fence = null;
+      if (ours) {
+        // Tokenize the closing fence line too
+        for (const t of tokenize(line.text, foodNotesFolder, existingFoodFiles)) {
+          builder.add(
+            line.from + t.from,
+            line.from + t.to,
+            Decoration.mark({
+              class: t.cls,
+              attributes: t.href ? { 'data-nur-href': t.href } : undefined,
+            }),
+          );
+        }
+        // Add totals widget directly after the closing fence
+        const endPos = line.to;
+        builder.add(
+          endPos,
+          endPos,
+          Decoration.widget({
+            widget: new TotalsWidget(plugin, blockStartLine, n),
+          }),
+        );
+      }
+      ours = false;
+    } else if (ours) {
+      for (const t of tokenize(line.text, foodNotesFolder, existingFoodFiles)) {
+        builder.add(
+          line.from + t.from,
+          line.from + t.to,
+          Decoration.mark({
+            class: t.cls,
+            attributes: t.href ? { 'data-nur-href': t.href } : undefined,
+          }),
+        );
+      }
+    }
+  }
+
+  return builder.finish();
 }

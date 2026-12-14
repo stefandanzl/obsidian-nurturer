@@ -44,3 +44,5 @@ export interface NutritionEntry {
   meals: MealBlock[];
   daily_totals: DayTotal;
 }
+
+export type Token = { from: number; to: number; cls: string; href?: string };

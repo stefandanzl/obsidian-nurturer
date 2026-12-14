@@ -1,196 +1,10 @@
-import { App, Keymap, Plugin, Setting, SettingTab, PluginSettingTab, Editor, EditorSuggest, TFile, HoverPopover } from 'obsidian';
-import { RangeSetBuilder } from '@codemirror/state';
-import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate, WidgetType } from '@codemirror/view';
-import { parseMealFoodCodeBlock, FoodDatabase } from './parser';
-import { renderDayTotals } from './renderer';
+import { Keymap, Plugin, Editor, TFile, HoverPopover } from 'obsidian';
+import { DecorationSet, EditorView, ViewPlugin, ViewUpdate } from '@codemirror/view';
+import { FoodDatabase } from './parser';
+import { decorate } from './renderer';
 import { NurturerEditorSuggest } from './completions';
-import {
-  NurturerSettings,
-  DEFAULT_SETTINGS,
-  formatGrams,
-} from './settings';
-
-type Token = { from: number; to: number; cls: string; href?: string };
-
-/**
- * CM6 block widget rendered directly below a nurturer codeblock in the editor.
- * Shows the day totals (TOTAL / GOAL (PERCENT%)) with gradient colors.
- */
-class TotalsWidget extends WidgetType {
-  constructor(
-    private plugin: NurturerPlugin,
-    private startLine: number, // 1-indexed line of opening fence
-    private endLine: number,   // 1-indexed line of closing fence
-  ) {
-    super();
-  }
-
-  toDOM(view: EditorView): HTMLElement {
-    const doc = view.state.doc;
-    const lines: string[] = [];
-    for (let i = this.startLine; i <= this.endLine; i++) {
-      if (i >= 1 && i <= doc.lines) {
-        lines.push(doc.line(i).text);
-      }
-    }
-    // Strip fence lines (first and last) to get just the codeblock content
-    const content = lines.slice(1, -1).join('\n');
-
-    const frontmatter = this.plugin.app.metadataCache.getFileCache(
-      this.plugin.app.workspace.getActiveFile() ?? undefined,
-    )?.frontmatter;
-
-    const result = parseMealFoodCodeBlock(content, frontmatter, this.plugin.foodDb);
-    const totals = result.daily_totals;
-
-    const el = document.createElement('div');
-    el.className = 'nurturer-day-totals';
-    renderDayTotals(
-      totals.total_calories,
-      totals.total_protein,
-      totals.total_fat,
-      totals.total_carbs,
-      this.plugin.settings.goalCalories,
-      this.plugin.settings.goalProtein,
-      this.plugin.settings.goalFat,
-      this.plugin.settings.goalCarbs,
-      el,
-    );
-    return el;
-  }
-
-  estimateHeight(): number {
-    return 60;
-  }
-
-  eq(other: WidgetType): boolean {
-    return false;
-  }
-
-  updateDOM(dom: HTMLElement, view: EditorView, from: this): boolean {
-    return false;
-  }
-}
-
-// Shared by editor (CM6 decorations) and rendered view (DOM spans).
-// Offsets are relative to the line, sorted ascending.
-function tokenize(
-  line: string,
-  foodNotesFolder?: string,
-  existingFoodFiles?: Set<string>,
-): Token[] {
-  if (/^\s*#/.test(line)) return [{ from: 0, to: line.length, cls: 'nur-comment' }];
-
-  const tokens: Token[] = [];
-  const c = line.indexOf('//');
-  const code = c < 0 ? line : line.slice(0, c);
-  const food = code.match(/^(-\s*)([^:]+):/);
-
-  if (food) {
-    const from = food[1].length;
-    const name = food[2];
-    const target = foodNotesFolder ? `${foodNotesFolder}/${name.trim()}.md` : `${name.trim()}.md`;
-    const exists = existingFoodFiles ? existingFoodFiles.has(target) : false;
-    tokens.push({ from, to: from + name.length, cls: exists ? 'nur-food' : 'nur-food-missing', href: target });
-  } else {
-    for (const m of code.matchAll(/^meal:|@\d{2}:\d{2}/g)) {
-      tokens.push({ from: m.index!, to: m.index! + m[0].length, cls: m[0] === 'meal:' ? 'nur-keyword' : 'nur-time' });
-    }
-  }
-
-  if (c >= 0) tokens.push({ from: c, to: line.length, cls: 'nur-comment' });
-  return tokens;
-}
-
-function decorate(
-  view: EditorView,
-  foodNotesFolder: string | undefined,
-  existingFoodFiles: Set<string>,
-  plugin: NurturerPlugin,
-): DecorationSet {
-  const builder = new RangeSetBuilder<Decoration>();
-  let fence: string | null = null;
-  let ours = false;
-  let blockStartLine = 0;
-
-  for (let n = 1; n <= view.state.doc.lines; n++) {
-    const line = view.state.doc.line(n);
-    const m = line.text.match(/^\s*(`{3,}|~{3,})\s*(.*)$/);
-
-    if (fence === null) {
-      if (m) {
-        fence = m[1];
-        ours = m[2].trim() === 'nurturer';
-        blockStartLine = n;
-      }
-    } else if (m && m[1].startsWith(fence) && m[2] === '') {
-      fence = null;
-      if (ours) {
-        // Tokenize the closing fence line too
-        for (const t of tokenize(line.text, foodNotesFolder, existingFoodFiles)) {
-          builder.add(
-            line.from + t.from,
-            line.from + t.to,
-            Decoration.mark({
-              class: t.cls,
-              attributes: t.href ? { 'data-nur-href': t.href } : undefined,
-            }),
-          );
-        }
-        // Add totals widget directly after the closing fence
-        const endPos = line.to;
-        builder.add(endPos, endPos, Decoration.widget({
-          widget: new TotalsWidget(plugin, blockStartLine, n),
-          
-        }));
-      }
-      ours = false;
-    } else if (ours) {
-      for (const t of tokenize(line.text, foodNotesFolder, existingFoodFiles)) {
-        builder.add(
-          line.from + t.from,
-          line.from + t.to,
-          Decoration.mark({
-            class: t.cls,
-            attributes: t.href ? { 'data-nur-href': t.href } : undefined,
-          }),
-        );
-      }
-    }
-  }
-
-  return builder.finish();
-}
-
-/**
- * Check if a given line number is inside a nurturer fenced code block.
- */
-function isInsideNurturerBlock(editor: Editor, line: number): boolean {
-  let inBlock = false;
-  let fenceChar = '';
-  let fenceLen = 0;
-  for (let i = 1; i <= line; i++) {
-    const text = editor.getLine(i - 1);
-    const fenceMatch = text.match(/^\s*(`{3,}|~{3,})\s*(.*)$/);
-    if (fenceMatch) {
-      const fence = fenceMatch[1];
-      const lang = fenceMatch[2].trim();
-      if (!inBlock && lang === 'nurturer') {
-        inBlock = true;
-        fenceChar = fence[0];
-        fenceLen = fence.length;
-      } else if (
-        inBlock &&
-        lang === '' &&
-        fence[0] === fenceChar &&
-        fence.length >= fenceLen
-      ) {
-        inBlock = false;
-      }
-    }
-  }
-  return inBlock;
-}
+import { NurturerSettings, DEFAULT_SETTINGS, NurturerSettingTab } from './settings';
+import { isInsideNurturerBlock } from './utils';
 
 export default class NurturerPlugin extends Plugin {
   settings: NurturerSettings = DEFAULT_SETTINGS;
@@ -263,13 +77,30 @@ export default class NurturerPlugin extends Plugin {
 
               const popover = new HoverPopover(el as any, el as HTMLElement, 150);
               popover.hoverEl.empty();
-              const container = popover.hoverEl.createEl('div', { cls: 'nurturer-hover-container' });
+              const container = popover.hoverEl.createEl('div', {
+                cls: 'nurturer-hover-container',
+              });
               container.createEl('div', { text: file.basename, cls: 'nurturer-hover-title' });
-              container.createEl('div', { text: `${Math.round(calories)} kcal`, cls: 'nurturer-hover-value' });
-              container.createEl('div', { text: `Protein: ${Math.round(protein)}g`, cls: 'nurturer-hover-value' });
-              container.createEl('div', { text: `Fat: ${Math.round(fat)}g`, cls: 'nurturer-hover-value' });
-              container.createEl('div', { text: `Carbs: ${Math.round(carbs)}g`, cls: 'nurturer-hover-value' });
-              container.createEl('div', { text: `Serving: ${serving}`, cls: 'nurturer-hover-serving' });
+              container.createEl('div', {
+                text: `${Math.round(calories)} kcal`,
+                cls: 'nurturer-hover-value',
+              });
+              container.createEl('div', {
+                text: `Protein: ${Math.round(protein)}g`,
+                cls: 'nurturer-hover-value',
+              });
+              container.createEl('div', {
+                text: `Fat: ${Math.round(fat)}g`,
+                cls: 'nurturer-hover-value',
+              });
+              container.createEl('div', {
+                text: `Carbs: ${Math.round(carbs)}g`,
+                cls: 'nurturer-hover-value',
+              });
+              container.createEl('div', {
+                text: `Serving: ${serving}`,
+                cls: 'nurturer-hover-serving',
+              });
 
               const hide = () => {
                 popover.unload();
@@ -279,7 +110,7 @@ export default class NurturerPlugin extends Plugin {
             },
           },
         },
-      )
+      ),
     );
 
     this.addCommand({
@@ -313,20 +144,12 @@ export default class NurturerPlugin extends Plugin {
 
             if (shouldComment) {
               if (!trimmed.startsWith('#')) {
-                editor.replaceRange(
-                  '# ' + line,
-                  { line: i, ch: 0 },
-                  { line: i, ch: line.length },
-                );
+                editor.replaceRange('# ' + line, { line: i, ch: 0 }, { line: i, ch: line.length });
               }
             } else {
               if (trimmed.startsWith('#')) {
                 const afterHash = trimmed.replace(/^#\s*/, '');
-                editor.replaceRange(
-                  indent + afterHash,
-                  { line: i, ch: 0 },
-                  { line: i, ch: line.length },
-                );
+                editor.replaceRange(indent + afterHash, { line: i, ch: 0 }, { line: i, ch: line.length });
               }
             }
           }
@@ -393,123 +216,5 @@ export default class NurturerPlugin extends Plugin {
 
   async saveSettings() {
     await this.saveData(this.settings);
-  }
-}
-
-class NurturerSettingTab extends PluginSettingTab {
-  private plugin: NurturerPlugin;
-
-  constructor(app: App, plugin: NurturerPlugin) {
-    super(app, plugin);
-    this.plugin = plugin;
-  }
-
-  display(): void {
-    const { containerEl } = this;
-    containerEl.empty();
-
-    containerEl.createEl('h2', { text: 'Nurturer Settings' });
-
-    // Energy unit toggle
-    new Setting(containerEl)
-      .setName('Energy Unit')
-      .setDesc('Toggle between kcal and kJ for energy display.')
-      .addDropdown((dropdown) =>
-        dropdown
-          .addOption('kcal', 'kcal')
-          .addOption('kJ', 'kJ')
-          .setValue(this.plugin.settings.energyUnit)
-          .onChange(async (value) => {
-            this.plugin.settings.energyUnit = value as 'kcal' | 'kJ';
-            await this.plugin.saveSettings();
-          }),
-      );
-
-    containerEl.createEl('h3', { text: 'Daily Goals' });
-
-    // Calorie goal
-    new Setting(containerEl)
-      .setName('Daily Calorie Goal')
-      .setDesc('Target calories per day.')
-      .addText((text) =>
-        text
-          .setPlaceholder('2000')
-          .setValue(String(this.plugin.settings.goalCalories))
-          .onChange(async (value) => {
-            const parsed = parseInt(value, 10);
-            if (!isNaN(parsed)) {
-              this.plugin.settings.goalCalories = parsed;
-              await this.plugin.saveSettings();
-            }
-          }),
-      );
-
-    // Protein goal
-    new Setting(containerEl)
-      .setName('Daily Protein Goal')
-      .setDesc('Target protein in grams per day.')
-      .addText((text) =>
-        text
-          .setPlaceholder('100')
-          .setValue(String(this.plugin.settings.goalProtein))
-          .onChange(async (value) => {
-            const parsed = parseInt(value, 10);
-            if (!isNaN(parsed)) {
-              this.plugin.settings.goalProtein = parsed;
-              await this.plugin.saveSettings();
-            }
-          }),
-      );
-
-    // Fat goal
-    new Setting(containerEl)
-      .setName('Daily Fat Goal')
-      .setDesc('Target fat in grams per day.')
-      .addText((text) =>
-        text
-          .setPlaceholder('65')
-          .setValue(String(this.plugin.settings.goalFat))
-          .onChange(async (value) => {
-            const parsed = parseInt(value, 10);
-            if (!isNaN(parsed)) {
-              this.plugin.settings.goalFat = parsed;
-              await this.plugin.saveSettings();
-            }
-          }),
-      );
-
-    // Carbs goal
-    new Setting(containerEl)
-      .setName('Daily Carbs Goal')
-      .setDesc('Target carbs in grams per day.')
-      .addText((text) =>
-        text
-          .setPlaceholder('250')
-          .setValue(String(this.plugin.settings.goalCarbs))
-          .onChange(async (value) => {
-            const parsed = parseInt(value, 10);
-            if (!isNaN(parsed)) {
-              this.plugin.settings.goalCarbs = parsed;
-              await this.plugin.saveSettings();
-            }
-          }),
-      );
-
-    containerEl.createEl('h3', { text: 'Food Notes Folder' });
-
-    // Food notes folder path
-    new Setting(containerEl)
-      .setName('Food Notes Folder')
-      .setDesc('Folder path where food notes are stored (e.g. "Food/Entries"). Relative to vault root.')
-      .addText((text) =>
-        text
-          .setPlaceholder('Food/Entries')
-          .setValue(this.plugin.settings.foodNotesFolder)
-          .onChange(async (value) => {
-            this.plugin.settings.foodNotesFolder = value.trim();
-            await this.plugin.saveSettings();
-            await this.plugin.reloadFoodDb();
-          }),
-      );
   }
 }

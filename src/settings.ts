@@ -1,3 +1,6 @@
+import { App, PluginSettingTab, Setting } from 'obsidian';
+import NurturerPlugin from './main';
+
 /**
  * Plugin settings — stored in Obsidian plugin data JSON.
  */
@@ -26,25 +29,120 @@ export const DEFAULT_SETTINGS: NurturerSettings = {
   foodNotesFolder: '',
 };
 
-/** Convert kcal to kJ (1 kcal = 4.184 kJ) */
-export function kcalToKJ(kcal: number): number {
-  return kcal * 4.184;
-}
+export class NurturerSettingTab extends PluginSettingTab {
+  private plugin: NurturerPlugin;
 
-/** Format energy value according to the selected unit */
-export function formatEnergy(value: number, unit: 'kcal' | 'kJ'): string {
-  if (unit === 'kJ') {
-    return `${Math.round(kcalToKJ(value))} kJ`;
+  constructor(app: App, plugin: NurturerPlugin) {
+    super(app, plugin);
+    this.plugin = plugin;
   }
-  return `${Math.round(value)} kcal`;
-}
 
-/** Format grams value */
-export function formatGrams(grams: number): string {
-  return `${Math.round(grams)}g`;
-}
+  display(): void {
+    const { containerEl } = this;
+    containerEl.empty();
 
-/** Format a value vs goal string like "Total / Goal" */
-export function formatVsGoal(total: number, goal: number, formatter: (v: number) => string): string {
-  return `${formatter(total)} / ${formatter(goal)}`;
-}
+    containerEl.createEl('h2', { text: 'Nurturer Settings' });
+
+    // Energy unit toggle
+    new Setting(containerEl)
+      .setName('Energy Unit')
+      .setDesc('Toggle between kcal and kJ for energy display.')
+      .addDropdown((dropdown) =>
+        dropdown
+          .addOption('kcal', 'kcal')
+          .addOption('kJ', 'kJ')
+          .setValue(this.plugin.settings.energyUnit)
+          .onChange(async (value) => {
+            this.plugin.settings.energyUnit = value as 'kcal' | 'kJ';
+            await this.plugin.saveSettings();
+          }),
+      );
+
+    containerEl.createEl('h3', { text: 'Daily Goals' });
+
+    // Calorie goal
+    new Setting(containerEl)
+      .setName('Daily Calorie Goal')
+      .setDesc('Target calories per day.')
+      .addText((text) =>
+        text
+          .setPlaceholder('2000')
+          .setValue(String(this.plugin.settings.goalCalories))
+          .onChange(async (value) => {
+            const parsed = parseInt(value, 10);
+            if (!isNaN(parsed)) {
+              this.plugin.settings.goalCalories = parsed;
+              await this.plugin.saveSettings();
+            }
+          }),
+      );
+
+    // Protein goal
+    new Setting(containerEl)
+      .setName('Daily Protein Goal')
+      .setDesc('Target protein in grams per day.')
+      .addText((text) =>
+        text
+          .setPlaceholder('100')
+          .setValue(String(this.plugin.settings.goalProtein))
+          .onChange(async (value) => {
+            const parsed = parseInt(value, 10);
+            if (!isNaN(parsed)) {
+              this.plugin.settings.goalProtein = parsed;
+              await this.plugin.saveSettings();
+            }
+          }),
+      );
+
+    // Fat goal
+    new Setting(containerEl)
+      .setName('Daily Fat Goal')
+      .setDesc('Target fat in grams per day.')
+      .addText((text) =>
+        text
+          .setPlaceholder('65')
+          .setValue(String(this.plugin.settings.goalFat))
+          .onChange(async (value) => {
+            const parsed = parseInt(value, 10);
+            if (!isNaN(parsed)) {
+              this.plugin.settings.goalFat = parsed;
+              await this.plugin.saveSettings();
+            }
+          }),
+      );
+
+    // Carbs goal
+    new Setting(containerEl)
+      .setName('Daily Carbs Goal')
+      .setDesc('Target carbs in grams per day.')
+      .addText((text) =>
+        text
+          .setPlaceholder('250')
+          .setValue(String(this.plugin.settings.goalCarbs))
+          .onChange(async (value) => {
+            const parsed = parseInt(value, 10);
+            if (!isNaN(parsed)) {
+              this.plugin.settings.goalCarbs = parsed;
+              await this.plugin.saveSettings();
+            }
+          }),
+      );
+
+    containerEl.createEl('h3', { text: 'Food Notes Folder' });
+
+    // Food notes folder path
+    new Setting(containerEl)
+      .setName('Food Notes Folder')
+      .setDesc('Folder path where food notes are stored (e.g. "Food/Entries"). Relative to vault root.')
+      .addText((text) =>
+        text
+          .setPlaceholder('Food/Entries')
+          .setValue(this.plugin.settings.foodNotesFolder)
+          .onChange(async (value) => {
+            this.plugin.settings.foodNotesFolder = value.trim();
+            await this.plugin.saveSettings();
+            await this.plugin.reloadFoodDb();
+          }),
+      );
+  }
+}

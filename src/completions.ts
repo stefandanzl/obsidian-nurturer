@@ -1,4 +1,6 @@
 import { App, Editor, EditorPosition, EditorSuggest, TFile } from 'obsidian';
+import { isInsideNurturerBlock } from './utils';
+import { SUGGEST_TRIGGER_RE } from './const';
 
 /**
  * Editor suggest for nurturer codeblocks.
@@ -15,13 +17,19 @@ export class NurturerEditorSuggest extends EditorSuggest<string> {
     this.foodNotesFolder = foodNotesFolder;
   }
 
-  onTrigger(cursor: EditorPosition, editor: Editor, file: TFile | null): { start: EditorPosition; end: EditorPosition; query: string } | null {
+  onTrigger(
+    cursor: EditorPosition,
+    editor: Editor,
+    file: TFile | null,
+  ): { start: EditorPosition; end: EditorPosition; query: string } | null {
     this.lastEditor = editor;
+
+    if (!isInsideNurturerBlock(editor, cursor.line + 1)) return null;
     const line = editor.getLine(cursor.line);
     const textBeforeCursor = line.slice(0, cursor.ch);
 
     // Trigger on "- Food Name" at line start
-    const match = textBeforeCursor.match(/^-\s*([^\n]*)$/);
+    const match = textBeforeCursor.match(SUGGEST_TRIGGER_RE);
     if (!match) return null;
 
     return {
@@ -61,7 +69,15 @@ export class NurturerEditorSuggest extends EditorSuggest<string> {
     const context = this.context;
     if (!context) return;
 
+    const newValue = `${value}: `;
+
     // Replace text from "- " to cursor with the selected food name
-    editor.replaceRange(value, context.start, context.end);
+    editor.replaceRange(newValue, context.start, context.end);
+
+    const endCursor = {
+      line: context.start.line,
+      ch: context.start.ch + newValue.length,
+    };
+    editor.setCursor(endCursor);
   }
 }
