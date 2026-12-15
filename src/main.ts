@@ -18,8 +18,8 @@ export default class NurturerPlugin extends Plugin {
     // Load settings
     await this.loadSettings();
 
-    if (this.app.workspace.layoutReady) this.reloadFoodDb();
-    else this.app.workspace.onLayoutReady(() => this.reloadFoodDb());
+    if (this.app.workspace.layoutReady) this.initView();
+    else this.app.workspace.onLayoutReady(() => this.initView());
 
     // Register settings tab
     this.addSettingTab(new NurturerSettingTab(this.app, this));
@@ -27,10 +27,63 @@ export default class NurturerPlugin extends Plugin {
     // Register editor suggest for food files after "- " at line start
     this.registerEditorSuggest(new NurturerEditorSuggest(this.app, this.settings.foodNotesFolder));
 
+    this.addCommand({
+      id: 'toggle-line-comment',
+      name: 'Toggle line comment',
+      editorCheckCallback: (checking: boolean, editor: Editor, view: any) => {
+        // Only available inside nurturer code blocks
+        const cursor = editor.getCursor();
+        if (!isInsideNurturerBlock(editor, cursor.line + 1)) return false;
+
+        if (checking) {
+          return isInsideNurturerBlock(editor, cursor.line + 1);
+        }
+        const selections = editor.listSelections();
+        const ranges = selections.map((s) => ({ anchor: s.anchor, head: s.head }));
+
+        ranges.forEach((range) => {
+          const from = range.anchor.line;
+          const to = range.head.line;
+          const startLine = Math.min(from, to);
+          const endLine = Math.max(from, to);
+
+          const firstLine = editor.getLine(startLine);
+          const shouldComment = !firstLine.trimStart().startsWith('#');
+
+          for (let i = startLine; i <= endLine; i++) {
+            if (!isInsideNurturerBlock(editor, i + 1)) continue;
+            const line = editor.getLine(i);
+            const trimmed = line.trimStart();
+            const indent = line.slice(0, line.indexOf(trimmed));
+
+            if (shouldComment) {
+              if (!trimmed.startsWith('#')) {
+                editor.replaceRange('# ' + line, { line: i, ch: 0 }, { line: i, ch: line.length });
+              }
+            } else {
+              if (trimmed.startsWith('#')) {
+                const afterHash = trimmed.replace(/^#\s*/, '');
+                editor.replaceRange(indent + afterHash, { line: i, ch: 0 }, { line: i, ch: line.length });
+              }
+            }
+          }
+        });
+      },
+    });
+  }
+
+  async onunload() {
+    console.log('NurturerPlugin unloaded');
+  }
+
+  async initView() {
     // Editor-time syntax highlighting + totals widget + hover previews via CodeMirror 6
     const foodNotesFolder = this.settings.foodNotesFolder;
     const existingFoodFiles = this.existingFoodFiles;
     const plugin = this; // capture for inner classes
+
+    await this.reloadFoodDb();
+
     this.registerEditorExtension(
       ViewPlugin.fromClass(
         class {
@@ -120,56 +173,7 @@ export default class NurturerPlugin extends Plugin {
         },
       ),
     );
-
-    this.addCommand({
-      id: 'toggle-line-comment',
-      name: 'Toggle line comment',
-      editorCheckCallback: (checking: boolean, editor: Editor, view: any) => {
-        // Only available inside nurturer code blocks
-        const cursor = editor.getCursor();
-        if (!isInsideNurturerBlock(editor, cursor.line + 1)) return false;
-
-        if (checking) {
-          return isInsideNurturerBlock(editor, cursor.line + 1);
-        }
-        const selections = editor.listSelections();
-        const ranges = selections.map((s) => ({ anchor: s.anchor, head: s.head }));
-
-        ranges.forEach((range) => {
-          const from = range.anchor.line;
-          const to = range.head.line;
-          const startLine = Math.min(from, to);
-          const endLine = Math.max(from, to);
-
-          const firstLine = editor.getLine(startLine);
-          const shouldComment = !firstLine.trimStart().startsWith('#');
-
-          for (let i = startLine; i <= endLine; i++) {
-            if (!isInsideNurturerBlock(editor, i + 1)) continue;
-            const line = editor.getLine(i);
-            const trimmed = line.trimStart();
-            const indent = line.slice(0, line.indexOf(trimmed));
-
-            if (shouldComment) {
-              if (!trimmed.startsWith('#')) {
-                editor.replaceRange('# ' + line, { line: i, ch: 0 }, { line: i, ch: line.length });
-              }
-            } else {
-              if (trimmed.startsWith('#')) {
-                const afterHash = trimmed.replace(/^#\s*/, '');
-                editor.replaceRange(indent + afterHash, { line: i, ch: 0 }, { line: i, ch: line.length });
-              }
-            }
-          }
-        });
-      },
-    });
   }
-
-  async onunload() {
-    console.log('NurturerPlugin unloaded');
-  }
-
   async reloadFoodDb() {
     const folder = this.settings.foodNotesFolder?.trim();
     this.foodDb = {};
