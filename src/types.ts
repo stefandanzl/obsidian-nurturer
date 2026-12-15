@@ -5,8 +5,7 @@ export type NutritionData = typeof NUTRITION_DATA_ZERO;
 export interface FoodItem {
   name: string;
   nutrition: NutritionData;
-  per_serving?: number;
-  portion?: number;
+  weight: number;
 }
 
 export interface MealBlock {

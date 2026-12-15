@@ -110,8 +110,7 @@ function aggregateMealTotals(items: FoodItem[]): NutritionData {
   let scaledNutrition = { ...NUTRITION_DATA_ZERO };
 
   for (const item of items) {
-    // const scale = item.per_serving ? item.per_serving / PER_SERVING_DEFAULT : 1;
-    const scale = (item.per_serving ?? PER_SERVING_DEFAULT) / 100;
+    const scale = (item.weight ?? PER_SERVING_DEFAULT) / 100;
     for (const ntr of NUTRITION_ARRAY_ALL) {
       scaledNutrition[ntr] += item.nutrition[ntr] * scale;
     }
@@ -197,17 +196,17 @@ export function parseMealFoodCodeBlock(codeBlockText: string, foodDb?: FoodDatab
         return 100;
       };
 
-      let effectiveGrams: number;
+      let effectiveWeight: number;
       if (grams !== null && multiplier !== null) {
-        effectiveGrams = grams * multiplier;
+        effectiveWeight = grams * multiplier;
       } else if (grams !== null) {
-        effectiveGrams = grams;
+        effectiveWeight = grams;
       } else if (multiplier !== null) {
         // Multiplier-only syntax (- Food: *N): use food's portion * N
-        effectiveGrams = resolveFoodServing() * multiplier;
+        effectiveWeight = resolveFoodServing() * multiplier;
       } else {
         // Bare food item (- Food:): default to *1 using food's portion
-        effectiveGrams = resolveFoodServing();
+        effectiveWeight = resolveFoodServing();
       }
 
       const baseNutrition: NutritionData = { ...NUTRITION_DATA_ZERO };
@@ -228,8 +227,7 @@ export function parseMealFoodCodeBlock(codeBlockText: string, foodDb?: FoodDatab
       const foodItem: FoodItem = {
         name,
         nutrition: baseNutrition,
-        per_serving: effectiveGrams,
-        portion: effectiveGrams,
+        weight: effectiveWeight,
       };
       console.log('FoodItem: ');
       console.log(foodItem);

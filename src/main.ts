@@ -5,6 +5,7 @@ import { decorate } from './renderer';
 import { NurturerEditorSuggest } from './completions';
 import { NurturerSettings, DEFAULT_SETTINGS, NurturerSettingTab } from './settings';
 import { isInsideNurturerBlock } from './utils';
+import { FRONTMATTER_ARRAY_ALL } from './const';
 
 export default class NurturerPlugin extends Plugin {
   settings: NurturerSettings = DEFAULT_SETTINGS;
@@ -73,7 +74,8 @@ export default class NurturerPlugin extends Plugin {
               const protein = Number(fm.protein ?? 0);
               const fat = Number(fm.fat ?? 0);
               const carbs = Number(fm.carbs ?? 0);
-              const serving = fm.portion ?? fm.per_serving ?? 100;
+              const per_serving = fm.per_serving;
+              const portion = fm.portion;
 
               const popover = new HoverPopover(el as any, el as HTMLElement, 150);
               popover.hoverEl.empty();
@@ -97,10 +99,16 @@ export default class NurturerPlugin extends Plugin {
                 text: `Carbs: ${Math.round(carbs)}g`,
                 cls: 'nurturer-hover-value',
               });
-              container.createEl('div', {
-                text: `Serving: ${serving}`,
-                cls: 'nurturer-hover-serving',
-              });
+              per_serving &&
+                container.createEl('div', {
+                  text: `Per serving: ${per_serving}`,
+                  cls: 'nurturer-hover-serving',
+                });
+              portion &&
+                container.createEl('div', {
+                  text: `Portion: ${portion}`,
+                  cls: 'nurturer-hover-serving',
+                });
 
               const hide = () => {
                 popover.unload();
@@ -192,17 +200,7 @@ export default class NurturerPlugin extends Plugin {
       if (!name) continue;
 
       const nutrition: Record<string, unknown> = {};
-      for (const key of [
-        'calories',
-        'protein',
-        'carbs',
-        'fat',
-        'fiber',
-        'sugar',
-        'saturated_fat',
-        'per_serving',
-        'portion',
-      ]) {
+      for (const key of FRONTMATTER_ARRAY_ALL) {
         if (fm[key] !== undefined && fm[key] !== '') {
           const num = parseFloat(String(fm[key]));
           if (!isNaN(num)) {

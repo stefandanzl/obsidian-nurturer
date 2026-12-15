@@ -91,9 +91,9 @@ meal: Breakfast
     expect(result.meals[0].header).toBe('Breakfast');
     expect(result.meals[0].items.length).toBe(2);
     expect(result.meals[0].items[0].name).toBe('Oatmeal');
-    expect(result.meals[0].items[0].per_serving).toBe(100);
+    expect(result.meals[0].items[0].weight).toBe(100);
     // Eggs: 200g * 2 = 400g
-    expect(result.meals[0].items[1].per_serving).toBe(400);
+    expect(result.meals[0].items[1].weight).toBe(400);
   });
 
   it('allows blank lines between meal header and first bullet', () => {
@@ -195,7 +195,7 @@ meal: Breakfast
 - Oatmeal: 150g
 \`\`\``;
     const result = parseMealFoodCodeBlock(source);
-    expect(result.meals[0].items[0].per_serving).toBe(150);
+    expect(result.meals[0].items[0].weight).toBe(150);
   });
 
   it('handles food with no spec (uses portion size)', () => {
@@ -204,7 +204,7 @@ meal: Breakfast
 - Oatmeal
 \`\`\``;
     const result = parseMealFoodCodeBlock(source);
-    expect(result.meals[0].items[0].per_serving).toBe(100);
+    expect(result.meals[0].items[0].weight).toBe(100);
   });
 });
 
