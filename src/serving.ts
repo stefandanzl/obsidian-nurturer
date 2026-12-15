@@ -1,3 +1,4 @@
+import { PER_SERVING_DEFAULT } from './const';
 import { FoodItem, NutritionData } from './types';
 
 /**
@@ -32,8 +33,7 @@ export function extractPortion(
 export function buildFoodItem(
   name: string,
   nutrition: NutritionData,
-  perServing: number,
-  unit: string = 'g',
+  perServing: number = PER_SERVING_DEFAULT,
 ): FoodItem {
   return {
     name,
@@ -47,6 +47,6 @@ export function buildFoodItem(
       saturated_fat: nutrition.saturated_fat ?? 0,
     },
     per_serving: perServing,
-    unit,
+    portion: perServing,
   };
 }

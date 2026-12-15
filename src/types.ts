@@ -11,38 +11,50 @@ export interface NutritionData {
 export interface FoodItem {
   name: string;
   nutrition: NutritionData;
-  per_serving: number;
-  unit: string;
+  per_serving?: number;
+  portion?: number;
 }
 
 export interface MealBlock {
   header: string;
   items: FoodItem[];
-  calories: number;
-  protein: number;
-  carbs: number;
-  fat: number;
-  fiber: number;
-  sugar: number;
-  saturated_fat: number;
+  nutritionSum: NutritionData;
 }
 
 export interface DayTotal {
   id: string;
   meals: MealBlock[];
-  total_calories: number;
-  total_protein: number;
-  total_carbs: number;
-  total_fat: number;
-  total_fiber: number;
-  total_sugar: number;
-  total_saturated_fat: number;
+  nutritionTotal: NutritionData;
 }
 
 export interface NutritionEntry {
   id: string;
   meals: MealBlock[];
   daily_totals: DayTotal;
+}
+
+/**
+ * Nutrition data loaded from a food note's frontmatter.
+ */
+export interface FoodFrontmatter {
+  name?: string;
+  calories?: number;
+  protein?: number;
+  carbs?: number;
+  fat?: number;
+  fiber?: number;
+  sugar?: number;
+  saturated_fat?: number;
+  per_serving?: number;
+  portion?: number;
+  [key: string]: unknown;
+}
+
+/**
+ * Lookup table of food items indexed by name (lowercased).
+ */
+export interface FoodDatabase {
+  [key: string]: FoodFrontmatter;
 }
 
 export type Token = { from: number; to: number; cls: string; href?: string };

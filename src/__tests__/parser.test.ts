@@ -211,10 +211,10 @@ meal: Lunch
 - Chicken Salad: 150g
 \`\`\``;
     const result = parseMealFoodCodeBlock(source, frontmatter);
-    expect(result.daily_totals.total_calories).toBeGreaterThanOrEqual(0);
-    expect(result.daily_totals.total_protein).toBeGreaterThanOrEqual(0);
-    expect(result.daily_totals.total_carbs).toBeGreaterThanOrEqual(0);
-    expect(result.daily_totals.total_fat).toBeGreaterThanOrEqual(0);
+    expect(result.daily_totals.nutritionTotal.calories).toBeGreaterThanOrEqual(0);
+    expect(result.daily_totals.nutritionTotal.protein).toBeGreaterThanOrEqual(0);
+    expect(result.daily_totals.nutritionTotal.carbs).toBeGreaterThanOrEqual(0);
+    expect(result.daily_totals.nutritionTotal.fat).toBeGreaterThanOrEqual(0);
   });
 });
 

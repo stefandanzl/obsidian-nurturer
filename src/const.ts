@@ -10,6 +10,8 @@ export const FRONTMATTER_KEYS = {
   SUGARS: 'sugars',
   FIBER: 'fiber',
   SALT: 'salt',
+  SATURATED_FAT: 'saturated_fat',
+
   PER_SERVING: 'per_serving',
   PORTION: 'portion',
   PACKAGE_SIZE: 'package_size',
@@ -24,6 +26,10 @@ export const FRONTMATTER_KEYS = {
 
 export type FoodFrontmatterKey = keyof typeof FRONTMATTER_KEYS;
 export const FOOD_FRONTMATTER_KEYS = Object.values(FRONTMATTER_KEYS) as string[];
+
+export const PER_SERVING_DEFAULT = 100;
+
+export const CODE_BLOCK_NAMES = ['nurturer'];
 
 /**
  * Parse a markdown code block (fenced or indented) into NutritionEntry.

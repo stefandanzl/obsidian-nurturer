@@ -4,7 +4,8 @@ import { parseMealFoodCodeBlock } from './parser';
 import { Token } from './types';
 import { formatCalories, formatComponent, formatGrams, formatMissing } from './utils';
 import NurturerPlugin from './main';
-import { CODE_BLOCK_RE, COMMENT_LINE_RE, FOOD_ENTRY_RE, MEAL_LINE_RE } from './const';
+import { CODE_BLOCK_NAMES, CODE_BLOCK_RE, COMMENT_LINE_RE, FOOD_ENTRY_RE, MEAL_LINE_RE } from './const';
+import { TFile } from 'obsidian';
 
 /**
  * Renders day totals after the codeblock.
@@ -104,9 +105,12 @@ class TotalsWidget extends WidgetType {
     // Strip fence lines (first and last) to get just the codeblock content
     const content = lines.slice(1, -1).join('\n');
 
-    const frontmatter = this.plugin.app.metadataCache.getFileCache(
-      this.plugin.app.workspace.getActiveFile() ?? undefined,
-    )?.frontmatter;
+    const file = this.plugin.app.workspace.getActiveFile();
+
+    if (!(file instanceof TFile)) {
+      throw new Error(`no instance of file`);
+    }
+    const frontmatter = this.plugin.app.metadataCache.getFileCache(file)?.frontmatter;
 
     const result = parseMealFoodCodeBlock(content, frontmatter, this.plugin.foodDb);
     const totals = result.daily_totals;
@@ -114,10 +118,10 @@ class TotalsWidget extends WidgetType {
     const el = document.createElement('div');
     el.className = 'nurturer-day-totals';
     renderDayTotals(
-      totals.total_calories,
-      totals.total_protein,
-      totals.total_fat,
-      totals.total_carbs,
+      totals.nutritionTotal.calories,
+      totals.nutritionTotal.protein,
+      totals.nutritionTotal.fat,
+      totals.nutritionTotal.carbs,
       this.plugin.settings.goalCalories,
       this.plugin.settings.goalProtein,
       this.plugin.settings.goalFat,
@@ -193,7 +197,7 @@ export function decorate(
     if (fence === null) {
       if (m) {
         fence = m[1];
-        ours = m[2].trim() === 'nurturer';
+        ours = CODE_BLOCK_NAMES.contains(m[2].trim());
         blockStartLine = n;
       }
     } else if (m && m[1].startsWith(fence) && m[2] === '') {

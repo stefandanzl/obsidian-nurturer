@@ -1,5 +1,5 @@
 import { Editor } from 'obsidian';
-import { CODE_BLOCK_RE, GRAMS_NUMBER_RE } from './const';
+import { CODE_BLOCK_NAMES, CODE_BLOCK_RE, GRAMS_NUMBER_RE } from './const';
 
 /** Convert kcal to kJ (1 kcal = 4.184 kJ) */
 export function kcalToKJ(kcal: number): number {
@@ -135,7 +135,7 @@ export function isInsideNurturerBlock(editor: Editor, line: number): boolean {
     if (fenceMatch) {
       const fence = fenceMatch[1];
       const lang = fenceMatch[2].trim();
-      if (!inBlock && lang === 'nurturer') {
+      if (!inBlock && CODE_BLOCK_NAMES.contains(lang)) {
         inBlock = true;
         fenceChar = fence[0];
         fenceLen = fence.length;

@@ -1,3 +1,4 @@
+import { PER_SERVING_DEFAULT } from '@/const';
 import { App, Modal, Notice, Component } from 'obsidian';
 
 /**
@@ -27,13 +28,13 @@ export interface ManualFoodEntry {
  */
 export class ManualFoodEntryModal extends Modal {
   private component: Component;
-  private foodNameInput: HTMLInputElement;
-  private caloriesInput: HTMLInputElement;
-  private proteinInput: HTMLInputElement;
-  private fatInput: HTMLInputElement;
-  private carbsInput: HTMLInputElement;
-  private perServingInput: HTMLInputElement;
-  private portionInput: HTMLInputElement;
+  private foodNameInput: HTMLInputElement | undefined;
+  private caloriesInput: HTMLInputElement | undefined;
+  private proteinInput: HTMLInputElement | undefined;
+  private fatInput: HTMLInputElement | undefined;
+  private carbsInput: HTMLInputElement | undefined;
+  private perServingInput: HTMLInputElement | undefined;
+  private portionInput: HTMLInputElement | undefined;
   private onSubmit: (entry: ManualFoodEntry) => void;
 
   constructor(app: App, onSubmit: (entry: ManualFoodEntry) => void) {
@@ -128,22 +129,22 @@ export class ManualFoodEntryModal extends Modal {
     cancelBtn.onclick = () => this.close();
 
     // Focus first input
-    window.setTimeout(() => this.foodNameInput.focus(), 100);
+    window.setTimeout(() => this.foodNameInput?.focus(), 100);
   }
 
   private handleSubmit(): void {
-    const name = this.foodNameInput.value.trim();
+    const name = this.foodNameInput?.value.trim();
     if (!name) {
       new Notice('Please enter a food name');
       return;
     }
 
-    const calories = parseFloat(this.caloriesInput.value) || 0;
-    const protein = parseFloat(this.proteinInput.value) || 0;
-    const fat = parseFloat(this.fatInput.value) || 0;
-    const carbs = parseFloat(this.carbsInput.value) || 0;
-    const perServing = this.perServingInput.value.trim() || '100g';
-    const portion = this.portionInput.value.trim() || undefined;
+    const calories = parseFloat(this.caloriesInput?.value || '');
+    const protein = parseFloat(this.proteinInput?.value || '');
+    const fat = parseFloat(this.fatInput?.value || '');
+    const carbs = parseFloat(this.carbsInput?.value || '');
+    const perServing = this.perServingInput?.value.trim() || `${PER_SERVING_DEFAULT}g`;
+    const portion = this.portionInput?.value.trim() || undefined;
 
     const entry: ManualFoodEntry = {
       name,

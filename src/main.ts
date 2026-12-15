@@ -1,6 +1,6 @@
 import { Keymap, Plugin, Editor, TFile, HoverPopover } from 'obsidian';
 import { DecorationSet, EditorView, ViewPlugin, ViewUpdate } from '@codemirror/view';
-import { FoodDatabase } from './parser';
+import { FoodDatabase } from './types';
 import { decorate } from './renderer';
 import { NurturerEditorSuggest } from './completions';
 import { NurturerSettings, DEFAULT_SETTINGS, NurturerSettingTab } from './settings';

@@ -1,4 +1,4 @@
-import { MealBlock, FoodItem, NutritionData, DayTotal, NutritionEntry } from './types';
+import { MealBlock, FoodItem, NutritionData, DayTotal, NutritionEntry, FoodDatabase } from './types';
 import { extractPortion, buildFoodItem } from './serving';
 import {
   BLANK_RE,
@@ -11,30 +11,8 @@ import {
   ID_RE,
   NUTRITION_KEY_RE,
   SLASH_COMMENT_RE,
+  PER_SERVING_DEFAULT,
 } from './const';
-
-/**
- * Nutrition data loaded from a food note's frontmatter.
- */
-export interface FoodFrontmatter {
-  name?: string;
-  calories?: number;
-  protein?: number;
-  carbs?: number;
-  fat?: number;
-  fiber?: number;
-  sugar?: number;
-  saturated_fat?: number;
-  per_serving?: number;
-  [key: string]: unknown;
-}
-
-/**
- * Lookup table of food items indexed by name (lowercased).
- */
-export interface FoodDatabase {
-  [key: string]: FoodFrontmatter;
-}
 
 /**
  * Determine if a line should be skipped (blank or comment).
@@ -137,7 +115,7 @@ function aggregateMealTotals(items: FoodItem[]): MealBlock {
   let saturated_fat = 0;
 
   for (const item of items) {
-    const scale = item.per_serving / 100;
+    const scale = (item.per_serving ?? PER_SERVING_DEFAULT) / 100;
     calories += item.nutrition.calories * scale;
     protein += item.nutrition.protein * scale;
     carbs += item.nutrition.carbs * scale;
@@ -150,13 +128,15 @@ function aggregateMealTotals(items: FoodItem[]): MealBlock {
   return {
     header: '',
     items,
-    calories,
-    protein,
-    carbs,
-    fat,
-    fiber,
-    sugar,
-    saturated_fat,
+    nutritionSum: {
+      calories,
+      protein,
+      carbs,
+      fat,
+      fiber,
+      sugar,
+      saturated_fat,
+    },
   };
 }
 
@@ -204,26 +184,23 @@ export function parseMealFoodCodeBlock(
       if (currentMeal && currentItems.length > 0) {
         currentMeal.items = currentItems;
         const totals = aggregateMealTotals(currentItems);
-        currentMeal.calories = totals.calories;
-        currentMeal.protein = totals.protein;
-        currentMeal.carbs = totals.carbs;
-        currentMeal.fat = totals.fat;
-        currentMeal.fiber = totals.fiber;
-        currentMeal.sugar = totals.sugar;
-        currentMeal.saturated_fat = totals.saturated_fat;
+        currentMeal.nutritionSum = totals.nutritionSum;
+
         meals.push(currentMeal);
         currentItems = [];
       }
       currentMeal = {
         header: extractMealName(trimmed),
         items: [],
-        calories: 0,
-        protein: 0,
-        carbs: 0,
-        fat: 0,
-        fiber: 0,
-        sugar: 0,
-        saturated_fat: 0,
+        nutritionSum: {
+          calories: 0,
+          protein: 0,
+          carbs: 0,
+          fat: 0,
+          fiber: 0,
+          sugar: 0,
+          saturated_fat: 0,
+        },
       };
       continue;
     }
@@ -235,13 +212,15 @@ export function parseMealFoodCodeBlock(
         currentMeal = {
           header: 'Unnamed Meal',
           items: [],
-          calories: 0,
-          protein: 0,
-          carbs: 0,
-          fat: 0,
-          fiber: 0,
-          sugar: 0,
-          saturated_fat: 0,
+          nutritionSum: {
+            calories: 0,
+            protein: 0,
+            carbs: 0,
+            fat: 0,
+            fiber: 0,
+            sugar: 0,
+            saturated_fat: 0,
+          },
         };
       }
 
@@ -297,7 +276,7 @@ export function parseMealFoodCodeBlock(
         }
       }
 
-      const foodItem = buildFoodItem(name, baseNutrition, effectiveGrams, 'g');
+      const foodItem = buildFoodItem(name, baseNutrition, effectiveGrams);
 
       currentItems.push(foodItem);
       continue;
@@ -323,13 +302,7 @@ export function parseMealFoodCodeBlock(
   if (currentMeal && currentItems.length > 0) {
     currentMeal.items = currentItems;
     const totals = aggregateMealTotals(currentItems);
-    currentMeal.calories = totals.calories;
-    currentMeal.protein = totals.protein;
-    currentMeal.carbs = totals.carbs;
-    currentMeal.fat = totals.fat;
-    currentMeal.fiber = totals.fiber;
-    currentMeal.sugar = totals.sugar;
-    currentMeal.saturated_fat = totals.saturated_fat;
+    currentMeal.nutritionSum = totals.nutritionSum;
     meals.push(currentMeal);
   }
 
@@ -347,24 +320,26 @@ export function parseMealFoodCodeBlock(
  * Calculate day totals from all meal blocks.
  */
 function calculateDayTotals(meals: MealBlock[]): DayTotal {
-  const total_calories = meals.reduce((sum, meal) => sum + meal.calories, 0);
-  const total_protein = meals.reduce((sum, meal) => sum + meal.protein, 0);
-  const total_carbs = meals.reduce((sum, meal) => sum + meal.carbs, 0);
-  const total_fat = meals.reduce((sum, meal) => sum + meal.fat, 0);
-  const total_fiber = meals.reduce((sum, meal) => sum + meal.fiber, 0);
-  const total_sugar = meals.reduce((sum, meal) => sum + meal.sugar, 0);
-  const total_saturated_fat = meals.reduce((sum, meal) => sum + meal.saturated_fat, 0);
+  const calories = meals.reduce((sum, meal) => sum + meal.nutritionSum.calories, 0);
+  const protein = meals.reduce((sum, meal) => sum + meal.nutritionSum.protein, 0);
+  const carbs = meals.reduce((sum, meal) => sum + meal.nutritionSum.carbs, 0);
+  const fat = meals.reduce((sum, meal) => sum + meal.nutritionSum.fat, 0);
+  const fiber = meals.reduce((sum, meal) => sum + meal.nutritionSum.fiber, 0);
+  const sugar = meals.reduce((sum, meal) => sum + meal.nutritionSum.sugar, 0);
+  const saturated_fat = meals.reduce((sum, meal) => sum + meal.nutritionSum.saturated_fat, 0);
 
   return {
     id: entryIdFromMeals(meals),
     meals,
-    total_calories,
-    total_protein,
-    total_carbs,
-    total_fat,
-    total_fiber,
-    total_sugar,
-    total_saturated_fat,
+    nutritionTotal: {
+      calories,
+      protein,
+      carbs,
+      fat,
+      fiber,
+      sugar,
+      saturated_fat,
+    },
   };
 
   function entryIdFromMeals(ms: MealBlock[]): string {
