@@ -15,10 +15,10 @@ export interface ManualFoodEntry {
   fat: number;
   /** Carbs per serving (g) */
   carbs: number;
-  /** Serving size string (e.g. "100g") */
-  servingSize: string;
-  /** Optional default serving size in grams (e.g. "13g") */
-  defaultServingSize?: string;
+  /** Per serving string (e.g. "100g") */
+  perServing: string;
+  /** Optional portion size in grams (e.g. "13g") */
+  portion?: string;
 }
 
 /**
@@ -32,14 +32,11 @@ export class ManualFoodEntryModal extends Modal {
   private proteinInput: HTMLInputElement;
   private fatInput: HTMLInputElement;
   private carbsInput: HTMLInputElement;
-  private servingSizeInput: HTMLInputElement;
-  private defaultServingSizeInput: HTMLInputElement;
+  private perServingInput: HTMLInputElement;
+  private portionInput: HTMLInputElement;
   private onSubmit: (entry: ManualFoodEntry) => void;
 
-  constructor(
-    app: App,
-    onSubmit: (entry: ManualFoodEntry) => void
-  ) {
+  constructor(app: App, onSubmit: (entry: ManualFoodEntry) => void) {
     super(app);
     this.onSubmit = onSubmit;
     this.component = new Component();
@@ -62,21 +59,21 @@ export class ManualFoodEntryModal extends Modal {
     });
 
     // Serving size
-    const servingContainer = contentEl.createDiv({ cls: 'form-row' });
-    servingContainer.createEl('label', { text: 'Serving Size (e.g. 100g)' });
-    this.servingSizeInput = servingContainer.createEl('input', {
+    const perServingContainer = contentEl.createDiv({ cls: 'form-row' });
+    perServingContainer.createEl('label', { text: 'Per Serving (e.g. 100g)' });
+    this.perServingInput = perServingContainer.createEl('input', {
       type: 'text',
       cls: 'form-input',
       attr: { placeholder: '100g' },
     });
 
-    // Default serving size (optional)
-    const defaultServingContainer = contentEl.createDiv({ cls: 'form-row' });
-    defaultServingContainer.createEl('label', { text: 'Default Serving Size (optional, e.g. 13g)' });
-    this.defaultServingSizeInput = defaultServingContainer.createEl('input', {
+    // Portion size (optional)
+    const portionContainer = contentEl.createDiv({ cls: 'form-row' });
+    portionContainer.createEl('label', { text: 'Portion Size (optional, e.g. 13g)' });
+    this.portionInput = portionContainer.createEl('input', {
       type: 'text',
       cls: 'form-input',
-      attr: { placeholder: 'default_serving_size' },
+      attr: { placeholder: 'portion' },
     });
 
     // Calories
@@ -145,8 +142,8 @@ export class ManualFoodEntryModal extends Modal {
     const protein = parseFloat(this.proteinInput.value) || 0;
     const fat = parseFloat(this.fatInput.value) || 0;
     const carbs = parseFloat(this.carbsInput.value) || 0;
-    const servingSize = this.servingSizeInput.value.trim() || '100g';
-    const defaultServingSize = this.defaultServingSizeInput.value.trim() || undefined;
+    const perServing = this.perServingInput.value.trim() || '100g';
+    const portion = this.portionInput.value.trim() || undefined;
 
     const entry: ManualFoodEntry = {
       name,
@@ -154,8 +151,8 @@ export class ManualFoodEntryModal extends Modal {
       protein,
       fat,
       carbs,
-      servingSize,
-      ...(defaultServingSize ? { defaultServingSize } : {}),
+      perServing,
+      ...(portion ? { portion } : {}),
     };
 
     this.onSubmit(entry);

@@ -13,7 +13,7 @@ export interface FoodHoverData {
   fat: number;
   /** Carbs per serving (g) */
   carbs: number;
-  /** Serving size string (e.g. "100g") */
+  /** Per serving string (e.g. "100g") */
   serving: string;
   /** Effective gram amount after applying any *N multiplier */
   effectiveGrams: number;

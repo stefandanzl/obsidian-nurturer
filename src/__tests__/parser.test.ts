@@ -1,4 +1,12 @@
-import { parseMealFoodCodeBlock, shouldSkipLine, isMealHeader, extractMealName, parseItemLine, exportToJSON, parseAndExport } from '../parser';
+import {
+  parseMealFoodCodeBlock,
+  shouldSkipLine,
+  isMealHeader,
+  extractMealName,
+  parseItemLine,
+  exportToJSON,
+  parseAndExport,
+} from '../parser';
 
 describe('shouldSkipLine', () => {
   it('skips blank lines', () => {
@@ -80,7 +88,7 @@ describe('parseItemLine', () => {
 });
 
 describe('parseMealFoodCodeBlock', () => {
-  const frontmatter = { default_serving_size: 100 };
+  const frontmatter = { portion: 100 };
 
   it('parses single meal with items', () => {
     const source = `\`\`\`nurturer
@@ -93,9 +101,9 @@ meal: Breakfast
     expect(result.meals[0].header).toBe('Breakfast');
     expect(result.meals[0].items.length).toBe(2);
     expect(result.meals[0].items[0].name).toBe('Oatmeal');
-    expect(result.meals[0].items[0].serving_size).toBe(100);
+    expect(result.meals[0].items[0].per_serving).toBe(100);
     // Eggs: 200g * 2 = 400g
-    expect(result.meals[0].items[1].serving_size).toBe(400);
+    expect(result.meals[0].items[1].per_serving).toBe(400);
   });
 
   it('allows blank lines between meal header and first bullet', () => {
@@ -175,24 +183,24 @@ meal: Breakfast // morning meal
     expect(result.meals[0].header).toBe('Breakfast');
   });
 
-  it('resolves *N using default_serving_size from frontmatter', () => {
+  it('resolves *N using portion from frontmatter', () => {
     const source = `\`\`\`nurturer
 meal: Breakfast
 - Toast: *3
 \`\`\``;
     const result = parseMealFoodCodeBlock(source, frontmatter);
-    // default_serving_size: 100, *3 = 300g
-    expect(result.meals[0].items[0].serving_size).toBe(300);
+    // portion: 100, *3 = 300g
+    expect(result.meals[0].items[0].per_serving).toBe(300);
   });
 
-  it('uses fallback serving size when frontmatter missing', () => {
+  it('uses fallback per serving when frontmatter missing', () => {
     const source = `\`\`\`nurturer
 meal: Breakfast
 - Toast: *2
 \`\`\``;
     const result = parseMealFoodCodeBlock(source, undefined);
     // fallback: 100g, *2 = 200g
-    expect(result.meals[0].items[0].serving_size).toBe(200);
+    expect(result.meals[0].items[0].per_serving).toBe(200);
   });
 
   it('calculates day totals', () => {
@@ -216,22 +224,22 @@ describe('backward compatibility', () => {
 meal: Breakfast
 - Oatmeal: 150g
 \`\`\``;
-    const result = parseMealFoodCodeBlock(source, { default_serving_size: 100 });
-    expect(result.meals[0].items[0].serving_size).toBe(150);
+    const result = parseMealFoodCodeBlock(source, { portion: 100 });
+    expect(result.meals[0].items[0].per_serving).toBe(150);
   });
 
-  it('handles food with no spec (uses default serving size)', () => {
+  it('handles food with no spec (uses portion size)', () => {
     const source = `\`\`\`nurturer
 meal: Breakfast
 - Oatmeal
 \`\`\``;
-    const result = parseMealFoodCodeBlock(source, { default_serving_size: 100 });
-    expect(result.meals[0].items[0].serving_size).toBe(100);
+    const result = parseMealFoodCodeBlock(source, { portion: 100 });
+    expect(result.meals[0].items[0].per_serving).toBe(100);
   });
 });
 
 describe('exportToJSON', () => {
-  const frontmatter = { default_serving_size: 100 };
+  const frontmatter = { portion: 100 };
   const source = `\`\`\`nurturer
 meal: Breakfast
 - Oatmeal: 100g
@@ -257,7 +265,7 @@ meal: Breakfast
 });
 
 describe('parseAndExport', () => {
-  const frontmatter = { default_serving_size: 100 };
+  const frontmatter = { portion: 100 };
 
   it('returns valid JSON string', () => {
     const source = `\`\`\`nurturer

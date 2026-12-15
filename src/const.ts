@@ -10,8 +10,8 @@ export const FRONTMATTER_KEYS = {
   SUGARS: 'sugars',
   FIBER: 'fiber',
   SALT: 'salt',
-  SERVING_SIZE: 'serving_size',
-  DEFAULT_SERVING_SIZE: 'default_serving_size',
+  PER_SERVING: 'per_serving',
+  PORTION: 'portion',
   PACKAGE_SIZE: 'package_size',
   SOURCE: 'source',
   OFF_CODE: 'off_code',
@@ -42,7 +42,7 @@ export const FOOD_FRONTMATTER_KEYS = Object.values(FRONTMATTER_KEYS) as string[]
  *   - `id:` optional line — used as the entry identifier (verbatim, no auto date parsing)
  *   - `meal:` header starts a new meal block; supports @HH:MM time and // comments
  *   - Food lines: `- Food Name: Xg` — explicit grams
- *   - `- Food Name: *N` — multiplier using default_serving_size frontmatter
+ *   - `- Food Name: *N` — multiplier using portion frontmatter
  *   - `- Food Name: Xg *N` — explicit grams × multiplier
  *   - `#` lines and blank/whitespace-only lines are skipped
  *   - Inline `//` comments preserved on meal and food lines

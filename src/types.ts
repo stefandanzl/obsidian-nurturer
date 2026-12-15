@@ -11,7 +11,7 @@ export interface NutritionData {
 export interface FoodItem {
   name: string;
   nutrition: NutritionData;
-  serving_size: number;
+  per_serving: number;
   unit: string;
 }
 

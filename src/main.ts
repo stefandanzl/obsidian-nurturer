@@ -73,7 +73,7 @@ export default class NurturerPlugin extends Plugin {
               const protein = Number(fm.protein ?? 0);
               const fat = Number(fm.fat ?? 0);
               const carbs = Number(fm.carbs ?? 0);
-              const serving = fm.default_serving_size ?? fm.serving_size ?? 100;
+              const serving = fm.portion ?? fm.per_serving ?? 100;
 
               const popover = new HoverPopover(el as any, el as HTMLElement, 150);
               popover.hoverEl.empty();
@@ -192,7 +192,17 @@ export default class NurturerPlugin extends Plugin {
       if (!name) continue;
 
       const nutrition: Record<string, unknown> = {};
-      for (const key of ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar', 'saturated_fat', 'serving_size', 'default_serving_size']) {
+      for (const key of [
+        'calories',
+        'protein',
+        'carbs',
+        'fat',
+        'fiber',
+        'sugar',
+        'saturated_fat',
+        'per_serving',
+        'portion',
+      ]) {
         if (fm[key] !== undefined && fm[key] !== '') {
           const num = parseFloat(String(fm[key]));
           if (!isNaN(num)) {

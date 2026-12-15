@@ -1,5 +1,5 @@
 import { MealBlock, FoodItem, NutritionData, DayTotal, NutritionEntry } from './types';
-import { extractDefaultServingSize, buildFoodItem } from './serving';
+import { extractPortion, buildFoodItem } from './serving';
 import {
   BLANK_RE,
   HASH_COMMENT_RE,
@@ -25,7 +25,7 @@ export interface FoodFrontmatter {
   fiber?: number;
   sugar?: number;
   saturated_fat?: number;
-  serving_size?: number;
+  per_serving?: number;
   [key: string]: unknown;
 }
 
@@ -137,7 +137,7 @@ function aggregateMealTotals(items: FoodItem[]): MealBlock {
   let saturated_fat = 0;
 
   for (const item of items) {
-    const scale = item.serving_size / 100;
+    const scale = item.per_serving / 100;
     calories += item.nutrition.calories * scale;
     protein += item.nutrition.protein * scale;
     carbs += item.nutrition.carbs * scale;
@@ -179,8 +179,8 @@ export function parseMealFoodCodeBlock(
   let currentItems: FoodItem[] = [];
   let entryId: string | null = null;
 
-  // Resolve default serving size from frontmatter
-  const defaultServingSize = extractDefaultServingSize(frontmatter, 100);
+  // Resolve portion size from frontmatter
+  const portion = extractPortion(frontmatter, 100);
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -250,16 +250,12 @@ export function parseMealFoodCodeBlock(
       if (!name) continue;
 
       // Determine effective grams from grams/multiplier, resolved against food database
-      // Fallback chain: food's default_serving_size → food's serving_size → hardcoded 100g
+      // Fallback chain: food's portion → food's per_serving → hardcoded 100g
       const resolveFoodServing = (): number => {
         if (foodDb) {
           const foodData = foodDb[name.toLowerCase()];
           if (foodData) {
-            return (
-              (foodData.default_serving_size as number | undefined) ??
-              (foodData.serving_size as number | undefined) ??
-              100
-            );
+            return (foodData.portion as number | undefined) ?? (foodData.per_serving as number | undefined) ?? 100;
           }
         }
         return 100;
@@ -271,10 +267,10 @@ export function parseMealFoodCodeBlock(
       } else if (grams !== null) {
         effectiveGrams = grams;
       } else if (multiplier !== null) {
-        // Multiplier-only syntax (- Food: *N): use food's default_serving_size * N
+        // Multiplier-only syntax (- Food: *N): use food's portion * N
         effectiveGrams = resolveFoodServing() * multiplier;
       } else {
-        // Bare food item (- Food:): default to *1 using food's default_serving_size
+        // Bare food item (- Food:): default to *1 using food's portion
         effectiveGrams = resolveFoodServing();
       }
 
