@@ -282,8 +282,17 @@ export function parseMealFoodCodeBlock(
               (baseNutrition as any)[key] = foodData[key] as number;
             }
           }
-          if (foodData.serving_size !== undefined && !grams && !multiplier) {
-            effectiveGrams = foodData.serving_size as number;
+          // Use the food's own default_serving_size (not the daily note's)
+          // Fall back to food's serving_size for backward compatibility
+          const foodDefaultServing =
+            (foodData.default_serving_size as number | undefined) ??
+            (foodData.serving_size as number | undefined) ??
+            defaultServingSize;
+          if (!grams && !multiplier) {
+            effectiveGrams = foodDefaultServing;
+          } else if (grams === null && multiplier !== null) {
+            // *N multiplier uses food's default_serving_size as base
+            effectiveGrams = foodDefaultServing * multiplier;
           }
         }
       }
