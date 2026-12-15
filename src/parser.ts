@@ -249,17 +249,33 @@ export function parseMealFoodCodeBlock(
 
       if (!name) continue;
 
-      // Determine effective grams: grams * multiplier if both, or grams * defaultServingSize if *N only
+      // Determine effective grams from grams/multiplier, resolved against food database
+      // Fallback chain: food's default_serving_size → food's serving_size → hardcoded 100g
+      const resolveFoodServing = (): number => {
+        if (foodDb) {
+          const foodData = foodDb[name.toLowerCase()];
+          if (foodData) {
+            return (
+              (foodData.default_serving_size as number | undefined) ??
+              (foodData.serving_size as number | undefined) ??
+              100
+            );
+          }
+        }
+        return 100;
+      };
+
       let effectiveGrams: number;
       if (grams !== null && multiplier !== null) {
         effectiveGrams = grams * multiplier;
       } else if (grams !== null) {
         effectiveGrams = grams;
       } else if (multiplier !== null) {
-        effectiveGrams = defaultServingSize * multiplier;
+        // Multiplier-only syntax (- Food: *N): use food's default_serving_size * N
+        effectiveGrams = resolveFoodServing() * multiplier;
       } else {
-        // No grams or multiplier specified — default to defaultServingSize
-        effectiveGrams = defaultServingSize;
+        // Bare food item (- Food:): default to *1 using food's default_serving_size
+        effectiveGrams = resolveFoodServing();
       }
 
       const baseNutrition: NutritionData = {
@@ -281,18 +297,6 @@ export function parseMealFoodCodeBlock(
             if (foodData[key] !== undefined) {
               (baseNutrition as any)[key] = foodData[key] as number;
             }
-          }
-          // Use the food's own default_serving_size (not the daily note's)
-          // Fall back to food's serving_size for backward compatibility
-          const foodDefaultServing =
-            (foodData.default_serving_size as number | undefined) ??
-            (foodData.serving_size as number | undefined) ??
-            defaultServingSize;
-          if (!grams && !multiplier) {
-            effectiveGrams = foodDefaultServing;
-          } else if (grams === null && multiplier !== null) {
-            // *N multiplier uses food's default_serving_size as base
-            effectiveGrams = foodDefaultServing * multiplier;
           }
         }
       }

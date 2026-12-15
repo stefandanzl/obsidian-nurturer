@@ -70,8 +70,10 @@
   line-height: 1.2;
   user-select: text;
   -webkit-user-select: text;
-  margin: 0;
-  padding: 0;
+  /* margin: 0;
+  padding: 0; */
+  margin-top: -30px;
+  margin-bottom: -30px;
 }
 
 /* .nurturer-day-totals-table {
@@ -89,9 +91,10 @@
   padding: 0 0.4rem;
 } */
 
-.nurturer-day-totals-row td.nurturer-day-totals-label {
+.nurturer-day-totals-row td.nurturer-day-totals-label,
+.nurturer-day-totals-row td.nurturer-total-value {
   text-align: left;
-  width: 6rem;
+  padding-right: 15px;
 }
 
 .nurturer-day-totals-row td.nurturer-total-value {
@@ -135,8 +138,6 @@
 .nurturer-total-value {
   font-weight: 600;
 } */
-
-
 
 .nurturer-hover-title {
   font-weight: 600;
