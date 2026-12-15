@@ -1,3 +1,5 @@
+import { Unit } from './types';
+
 /**
  * Central registry of all food frontmatter keys used by the plugin.
  * Keep this file as the single source of truth for nutrition/food metadata.
@@ -24,12 +26,36 @@ export const FRONTMATTER_KEYS = {
   CREATED: 'created',
 } as const;
 
+export const NUTRITION_DATA_ZERO = {
+  calories: 0,
+  protein: 0,
+  carbs: 0,
+  fat: 0,
+  fiber: 0,
+  sugars: 0,
+  saturated_fat: 0,
+};
+
+export const NUTRITION_RENDER_TOTALS: { label: string; name: string; unit: Unit }[] = [
+  { label: 'Calories', name: 'calories', unit: 'energy' },
+  { label: 'Protein', name: 'protein', unit: 'mass' },
+  { label: 'Fat', name: 'fat', unit: 'mass' },
+  { label: 'Carbs', name: 'carbs', unit: 'mass' },
+];
+
+export const NUTRITION_ARRAY_CORE = ['calories', 'protein', 'fat', 'carbs'] as const;
+export const NUTRITION_ARRAY_ALL = [...NUTRITION_ARRAY_CORE, 'sugars', 'fiber', 'salt', 'saturated_fat'] as const;
+export const FRONTMATTER_ARRAY_ALL = [...NUTRITION_ARRAY_ALL, 'portion', 'per_serving'];
+
 export type FoodFrontmatterKey = keyof typeof FRONTMATTER_KEYS;
-export const FOOD_FRONTMATTER_KEYS = Object.values(FRONTMATTER_KEYS) as string[];
+export const FOOD_FRONTMATTER_VALUES = Object.values(FRONTMATTER_KEYS) as string[];
+export const FOOD_FRONTMATTER_KEYS = Object.keys(FRONTMATTER_KEYS) as string[];
 
 export const PER_SERVING_DEFAULT = 100;
 
 export const CODE_BLOCK_NAMES = ['nurturer'];
+
+// export const DATE_FORMAT = 'YYYY-MM-DD';
 
 /**
  * Parse a markdown code block (fenced or indented) into NutritionEntry.
@@ -58,7 +84,7 @@ export const MEAL_HEADER_RE = /^meal:\s*(.+?)(?:\s+@(\d{1,2}:\d{2}))?(?:\s*\/\/(
 export const ITEM_RE = /^-\s+(.+?)(?:\s*:\s*(.*))?$/;
 export const GRAMS_RE = /(\d+(?:\.\d+)?)\s*g/i;
 export const MULTIPLIER_RE = /\*(\d+(?:\.\d+)?)\b/i;
-export const NUTRITION_KEY_RE = /^\s*(calories|protein|carbs|fat|fiber|sugar|saturated_fat):\s*(.+)$/i;
+export const NUTRITION_KEY_RE = /^\s*(calories|protein|carbs|fat|fiber|sugars|saturated_fat):\s*(.+)$/i;
 export const BLANK_RE = /^\s*$/;
 export const HASH_COMMENT_RE = /^\s*#/;
 export const INLINE_COMMENT_RE = /\s*\/\/.*$/;

@@ -1,12 +1,4 @@
-import {
-  parseMealFoodCodeBlock,
-  shouldSkipLine,
-  isMealHeader,
-  extractMealName,
-  parseItemLine,
-  exportToJSON,
-  parseAndExport,
-} from '../parser';
+import { parseMealFoodCodeBlock, shouldSkipLine, isMealHeader, extractMealName, parseItemLine } from '../parser';
 
 describe('shouldSkipLine', () => {
   it('skips blank lines', () => {
@@ -88,15 +80,13 @@ describe('parseItemLine', () => {
 });
 
 describe('parseMealFoodCodeBlock', () => {
-  const frontmatter = { portion: 100 };
-
   it('parses single meal with items', () => {
     const source = `\`\`\`nurturer
 meal: Breakfast
 - Oatmeal: 100g
 - Eggs: 200g *2
 \`\`\``;
-    const result = parseMealFoodCodeBlock(source, frontmatter);
+    const result = parseMealFoodCodeBlock(source);
     expect(result.meals.length).toBe(1);
     expect(result.meals[0].header).toBe('Breakfast');
     expect(result.meals[0].items.length).toBe(2);
@@ -112,7 +102,7 @@ meal: Breakfast
 
 - Oatmeal: 100g
 \`\`\``;
-    const result = parseMealFoodCodeBlock(source, frontmatter);
+    const result = parseMealFoodCodeBlock(source);
     expect(result.meals.length).toBe(1);
     expect(result.meals[0].items.length).toBe(1);
   });
@@ -124,7 +114,7 @@ meal: Breakfast
 
 - Eggs: 200g
 \`\`\``;
-    const result = parseMealFoodCodeBlock(source, frontmatter);
+    const result = parseMealFoodCodeBlock(source);
     expect(result.meals.length).toBe(1);
     expect(result.meals[0].items.length).toBe(2);
   });
@@ -135,7 +125,7 @@ meal: Breakfast
 # this comment should not break the block
 - Oatmeal: 100g
 \`\`\``;
-    const result = parseMealFoodCodeBlock(source, frontmatter);
+    const result = parseMealFoodCodeBlock(source);
     expect(result.meals.length).toBe(1);
     expect(result.meals[0].items.length).toBe(1);
   });
@@ -146,7 +136,7 @@ meal: Breakfast
 // this comment should not break the block
 - Oatmeal: 100g
 \`\`\``;
-    const result = parseMealFoodCodeBlock(source, frontmatter);
+    const result = parseMealFoodCodeBlock(source);
     expect(result.meals.length).toBe(1);
     expect(result.meals[0].items.length).toBe(1);
   });
@@ -159,7 +149,7 @@ meal: Breakfast
 meal: Lunch
 - Chicken Salad: 150g
 \`\`\``;
-    const result = parseMealFoodCodeBlock(source, frontmatter);
+    const result = parseMealFoodCodeBlock(source);
     expect(result.meals.length).toBe(2);
     expect(result.meals[0].header).toBe('Breakfast');
     expect(result.meals[1].header).toBe('Lunch');
@@ -170,7 +160,7 @@ meal: Lunch
 meal: Breakfast @08:30
 - Oatmeal: 100g
 \`\`\``;
-    const result = parseMealFoodCodeBlock(source, frontmatter);
+    const result = parseMealFoodCodeBlock(source);
     expect(result.meals[0].header).toBe('Breakfast');
   });
 
@@ -179,28 +169,8 @@ meal: Breakfast @08:30
 meal: Breakfast // morning meal
 - Oatmeal: 100g
 \`\`\``;
-    const result = parseMealFoodCodeBlock(source, frontmatter);
+    const result = parseMealFoodCodeBlock(source);
     expect(result.meals[0].header).toBe('Breakfast');
-  });
-
-  it('resolves *N using portion from frontmatter', () => {
-    const source = `\`\`\`nurturer
-meal: Breakfast
-- Toast: *3
-\`\`\``;
-    const result = parseMealFoodCodeBlock(source, frontmatter);
-    // portion: 100, *3 = 300g
-    expect(result.meals[0].items[0].per_serving).toBe(300);
-  });
-
-  it('uses fallback per serving when frontmatter missing', () => {
-    const source = `\`\`\`nurturer
-meal: Breakfast
-- Toast: *2
-\`\`\``;
-    const result = parseMealFoodCodeBlock(source, undefined);
-    // fallback: 100g, *2 = 200g
-    expect(result.meals[0].items[0].per_serving).toBe(200);
   });
 
   it('calculates day totals', () => {
@@ -210,11 +180,11 @@ meal: Breakfast
 meal: Lunch
 - Chicken Salad: 150g
 \`\`\``;
-    const result = parseMealFoodCodeBlock(source, frontmatter);
-    expect(result.daily_totals.nutritionTotal.calories).toBeGreaterThanOrEqual(0);
-    expect(result.daily_totals.nutritionTotal.protein).toBeGreaterThanOrEqual(0);
-    expect(result.daily_totals.nutritionTotal.carbs).toBeGreaterThanOrEqual(0);
-    expect(result.daily_totals.nutritionTotal.fat).toBeGreaterThanOrEqual(0);
+    const result = parseMealFoodCodeBlock(source);
+    expect(result.nutritionTotal.calories).toBeGreaterThanOrEqual(0);
+    expect(result.nutritionTotal.protein).toBeGreaterThanOrEqual(0);
+    expect(result.nutritionTotal.carbs).toBeGreaterThanOrEqual(0);
+    expect(result.nutritionTotal.fat).toBeGreaterThanOrEqual(0);
   });
 });
 
@@ -224,7 +194,7 @@ describe('backward compatibility', () => {
 meal: Breakfast
 - Oatmeal: 150g
 \`\`\``;
-    const result = parseMealFoodCodeBlock(source, { portion: 100 });
+    const result = parseMealFoodCodeBlock(source);
     expect(result.meals[0].items[0].per_serving).toBe(150);
   });
 
@@ -233,48 +203,39 @@ meal: Breakfast
 meal: Breakfast
 - Oatmeal
 \`\`\``;
-    const result = parseMealFoodCodeBlock(source, { portion: 100 });
+    const result = parseMealFoodCodeBlock(source);
     expect(result.meals[0].items[0].per_serving).toBe(100);
   });
 });
 
 describe('exportToJSON', () => {
-  const frontmatter = { portion: 100 };
   const source = `\`\`\`nurturer
 meal: Breakfast
 - Oatmeal: 100g
 \`\`\``;
 
   it('produces valid JSON', () => {
-    const result = parseMealFoodCodeBlock(source, frontmatter);
-    const json = exportToJSON(result);
-    const parsed = JSON.parse(json);
-    expect(parsed).toHaveProperty('id');
-    expect(parsed).toHaveProperty('meals');
-    expect(parsed).toHaveProperty('daily_totals');
-    expect(parsed.meals[0].header).toBe('Breakfast');
+    const result = parseMealFoodCodeBlock(source);
+    expect(result).toHaveProperty('id');
+    expect(result).toHaveProperty('meals');
+    expect(result.meals[0].header).toBe('Breakfast');
   });
 
   it('includes meals and daily_totals', () => {
-    const result = parseMealFoodCodeBlock(source, frontmatter);
-    const json = exportToJSON(result);
-    const parsed = JSON.parse(json);
-    expect(Array.isArray(parsed.meals)).toBe(true);
-    expect(parsed.daily_totals.total_calories).toBeDefined();
+    const result = parseMealFoodCodeBlock(source);
+    expect(Array.isArray(result.meals)).toBe(true);
+    expect(result.nutritionTotal.calories).toBeDefined();
   });
 });
 
 describe('parseAndExport', () => {
-  const frontmatter = { portion: 100 };
-
   it('returns valid JSON string', () => {
     const source = `\`\`\`nurturer
 meal: Breakfast
 - Oatmeal: 100g
 \`\`\``;
-    const json = parseAndExport(source, frontmatter);
-    const parsed = JSON.parse(json);
-    expect(parsed.meals.length).toBe(1);
-    expect(parsed.meals[0].header).toBe('Breakfast');
+    const result = parseMealFoodCodeBlock(source);
+    expect(result.meals.length).toBe(1);
+    expect(result.meals[0].header).toBe('Breakfast');
   });
 });

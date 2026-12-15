@@ -1,5 +1,4 @@
-import { MealBlock, FoodItem, NutritionData, DayTotal, NutritionEntry, FoodDatabase } from './types';
-import { extractPortion, buildFoodItem } from './serving';
+import { MealBlock, FoodItem, NutritionData, NurturerBlock, FoodDatabase } from './types';
 import {
   BLANK_RE,
   HASH_COMMENT_RE,
@@ -12,6 +11,8 @@ import {
   NUTRITION_KEY_RE,
   SLASH_COMMENT_RE,
   PER_SERVING_DEFAULT,
+  NUTRITION_ARRAY_ALL,
+  NUTRITION_DATA_ZERO,
 } from './const';
 
 /**
@@ -105,39 +106,17 @@ export function extractId(line: string): string | null {
  * Aggregate nutrition from food items into meal totals, scaling by effective grams.
  * Nutrition values are per 100g, so multiply by effectiveGrams/100.
  */
-function aggregateMealTotals(items: FoodItem[]): MealBlock {
-  let calories = 0;
-  let protein = 0;
-  let carbs = 0;
-  let fat = 0;
-  let fiber = 0;
-  let sugar = 0;
-  let saturated_fat = 0;
+function aggregateMealTotals(items: FoodItem[]): NutritionData {
+  let scaledNutrition = { ...NUTRITION_DATA_ZERO };
 
   for (const item of items) {
+    // const scale = item.per_serving ? item.per_serving / PER_SERVING_DEFAULT : 1;
     const scale = (item.per_serving ?? PER_SERVING_DEFAULT) / 100;
-    calories += item.nutrition.calories * scale;
-    protein += item.nutrition.protein * scale;
-    carbs += item.nutrition.carbs * scale;
-    fat += item.nutrition.fat * scale;
-    fiber += item.nutrition.fiber * scale;
-    sugar += item.nutrition.sugar * scale;
-    saturated_fat += item.nutrition.saturated_fat * scale;
+    for (const ntr of NUTRITION_ARRAY_ALL) {
+      scaledNutrition[ntr] += item.nutrition[ntr] * scale;
+    }
   }
-
-  return {
-    header: '',
-    items,
-    nutritionSum: {
-      calories,
-      protein,
-      carbs,
-      fat,
-      fiber,
-      sugar,
-      saturated_fat,
-    },
-  };
+  return scaledNutrition;
 }
 
 /**
@@ -148,19 +127,12 @@ function aggregateMealTotals(items: FoodItem[]): MealBlock {
  * @param foodDb Optional food database to look up nutrition data by food name
  * @returns Parsed nutrition entry with meals and day totals
  */
-export function parseMealFoodCodeBlock(
-  codeBlockText: string,
-  frontmatter?: Record<string, unknown> | null | undefined,
-  foodDb?: FoodDatabase | null | undefined,
-): NutritionEntry {
+export function parseMealFoodCodeBlock(codeBlockText: string, foodDb?: FoodDatabase | null | undefined): NurturerBlock {
   const lines = codeBlockText.split('\n');
   const meals: MealBlock[] = [];
   let currentMeal: MealBlock | null = null;
   let currentItems: FoodItem[] = [];
   let entryId: string | null = null;
-
-  // Resolve portion size from frontmatter
-  const portion = extractPortion(frontmatter, 100);
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -183,8 +155,7 @@ export function parseMealFoodCodeBlock(
       // Save previous meal if we have items
       if (currentMeal && currentItems.length > 0) {
         currentMeal.items = currentItems;
-        const totals = aggregateMealTotals(currentItems);
-        currentMeal.nutritionSum = totals.nutritionSum;
+        currentMeal.nutritionSum = aggregateMealTotals(currentItems);
 
         meals.push(currentMeal);
         currentItems = [];
@@ -192,15 +163,7 @@ export function parseMealFoodCodeBlock(
       currentMeal = {
         header: extractMealName(trimmed),
         items: [],
-        nutritionSum: {
-          calories: 0,
-          protein: 0,
-          carbs: 0,
-          fat: 0,
-          fiber: 0,
-          sugar: 0,
-          saturated_fat: 0,
-        },
+        nutritionSum: { ...NUTRITION_DATA_ZERO },
       };
       continue;
     }
@@ -212,15 +175,7 @@ export function parseMealFoodCodeBlock(
         currentMeal = {
           header: 'Unnamed Meal',
           items: [],
-          nutritionSum: {
-            calories: 0,
-            protein: 0,
-            carbs: 0,
-            fat: 0,
-            fiber: 0,
-            sugar: 0,
-            saturated_fat: 0,
-          },
+          nutritionSum: { ...NUTRITION_DATA_ZERO },
         };
       }
 
@@ -233,6 +188,8 @@ export function parseMealFoodCodeBlock(
       const resolveFoodServing = (): number => {
         if (foodDb) {
           const foodData = foodDb[name.toLowerCase()];
+          console.log('++++ ' + name);
+          console.log(foodData);
           if (foodData) {
             return (foodData.portion as number | undefined) ?? (foodData.per_serving as number | undefined) ?? 100;
           }
@@ -253,22 +210,14 @@ export function parseMealFoodCodeBlock(
         effectiveGrams = resolveFoodServing();
       }
 
-      const baseNutrition: NutritionData = {
-        calories: 0,
-        protein: 0,
-        carbs: 0,
-        fat: 0,
-        fiber: 0,
-        sugar: 0,
-        saturated_fat: 0,
-      };
+      const baseNutrition: NutritionData = { ...NUTRITION_DATA_ZERO };
 
       // Try to look up nutrition from food database
       if (foodDb) {
         const lookupName = name.toLowerCase();
         const foodData = foodDb[lookupName];
         if (foodData) {
-          for (const key of ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar', 'saturated_fat']) {
+          for (const key of NUTRITION_ARRAY_ALL) {
             if (foodData[key] !== undefined) {
               (baseNutrition as any)[key] = foodData[key] as number;
             }
@@ -276,8 +225,14 @@ export function parseMealFoodCodeBlock(
         }
       }
 
-      const foodItem = buildFoodItem(name, baseNutrition, effectiveGrams);
-
+      const foodItem: FoodItem = {
+        name,
+        nutrition: baseNutrition,
+        per_serving: effectiveGrams,
+        portion: effectiveGrams,
+      };
+      console.log('FoodItem: ');
+      console.log(foodItem);
       currentItems.push(foodItem);
       continue;
     }
@@ -301,77 +256,30 @@ export function parseMealFoodCodeBlock(
   // Finalize last meal
   if (currentMeal && currentItems.length > 0) {
     currentMeal.items = currentItems;
-    const totals = aggregateMealTotals(currentItems);
-    currentMeal.nutritionSum = totals.nutritionSum;
+    currentMeal.nutritionSum = aggregateMealTotals(currentItems);
     meals.push(currentMeal);
   }
-
+  const id = meals.length > 0 ? meals[0].header : new Date().toISOString().split('T')[0];
   // Calculate day totals
-  const dayTotals = calculateDayTotals(meals);
+  const nutritionTotal = calculateDayTotals(meals);
 
   return {
-    id: entryId ?? new Date().toISOString().split('T')[0],
+    id,
     meals,
-    daily_totals: dayTotals,
+    nutritionTotal,
   };
 }
 
 /**
  * Calculate day totals from all meal blocks.
  */
-function calculateDayTotals(meals: MealBlock[]): DayTotal {
-  const calories = meals.reduce((sum, meal) => sum + meal.nutritionSum.calories, 0);
-  const protein = meals.reduce((sum, meal) => sum + meal.nutritionSum.protein, 0);
-  const carbs = meals.reduce((sum, meal) => sum + meal.nutritionSum.carbs, 0);
-  const fat = meals.reduce((sum, meal) => sum + meal.nutritionSum.fat, 0);
-  const fiber = meals.reduce((sum, meal) => sum + meal.nutritionSum.fiber, 0);
-  const sugar = meals.reduce((sum, meal) => sum + meal.nutritionSum.sugar, 0);
-  const saturated_fat = meals.reduce((sum, meal) => sum + meal.nutritionSum.saturated_fat, 0);
+function calculateDayTotals(meals: MealBlock[]): NutritionData {
+  console.log(meals);
+  let nutritionTotal = { ...NUTRITION_DATA_ZERO };
 
-  return {
-    id: entryIdFromMeals(meals),
-    meals,
-    nutritionTotal: {
-      calories,
-      protein,
-      carbs,
-      fat,
-      fiber,
-      sugar,
-      saturated_fat,
-    },
-  };
-
-  function entryIdFromMeals(ms: MealBlock[]): string {
-    return ms.length > 0 ? ms[0].header : new Date().toISOString().split('T')[0];
+  for (const ntr of NUTRITION_ARRAY_ALL) {
+    nutritionTotal[ntr] = meals.reduce((sum, meal) => sum + meal.nutritionSum[ntr], 0);
   }
-}
 
-/**
- * Process a markdown code block and return parsed data.
- * Used by the codeblock processor in main.ts.
- */
-export function processCodeBlock(text: string): {
-  meals: MealBlock[];
-  entry: NutritionEntry;
-} {
-  const entry = parseMealFoodCodeBlock(text);
-  return { meals: entry.meals, entry };
-}
-
-/**
- * Export parsed nutrition entry as JSON string.
- * Useful for external tools, scripts, or serialization.
- */
-export function exportToJSON(entry: NutritionEntry): string {
-  return JSON.stringify(entry, null, 2);
-}
-
-/**
- * Parse a code block and return JSON string.
- * Convenience function for command-line usage.
- */
-export function parseAndExport(text: string, frontmatter?: Record<string, unknown> | null | undefined): string {
-  const entry = parseMealFoodCodeBlock(text, frontmatter);
-  return exportToJSON(entry);
+  return nutritionTotal;
 }

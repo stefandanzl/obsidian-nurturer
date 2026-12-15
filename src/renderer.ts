@@ -1,11 +1,19 @@
 import { RangeSetBuilder } from '@codemirror/state';
 import { Decoration, DecorationSet, EditorView, WidgetType } from '@codemirror/view';
 import { parseMealFoodCodeBlock } from './parser';
-import { Token } from './types';
-import { formatCalories, formatComponent, formatGrams, formatMissing } from './utils';
+import { NutritionData, Token } from './types';
+import { formatComponent, formatMissing } from './utils';
 import NurturerPlugin from './main';
-import { CODE_BLOCK_NAMES, CODE_BLOCK_RE, COMMENT_LINE_RE, FOOD_ENTRY_RE, MEAL_LINE_RE } from './const';
+import {
+  CODE_BLOCK_NAMES,
+  CODE_BLOCK_RE,
+  COMMENT_LINE_RE,
+  FOOD_ENTRY_RE,
+  MEAL_LINE_RE,
+  NUTRITION_RENDER_TOTALS,
+} from './const';
 import { TFile } from 'obsidian';
+import { DailyTarget } from './settings';
 
 /**
  * Renders day totals after the codeblock.
@@ -30,55 +38,27 @@ import { TFile } from 'obsidian';
  * @param goalCarbs Daily carbs goal in grams
  * @param container DOM element to render into
  */
-export function renderDayTotals(
-  calories: number,
-  protein: number,
-  fat: number,
-  carbs: number,
-  goalCalories: number,
-  goalProtein: number,
-  goalFat: number,
-  goalCarbs: number,
-  container: HTMLElement,
-): void {
-  const cal = formatComponent(calories, goalCalories, formatCalories);
-  const pro = formatComponent(protein, goalProtein, formatGrams);
-  const fa = formatComponent(fat, goalFat, formatGrams);
-  const ca = formatComponent(carbs, goalCarbs, formatGrams);
+export function renderDayTotals(nurturerTotals: NutritionData, dailyTarget: DailyTarget, container: HTMLElement): void {
+  console.log(nurturerTotals);
+  console.log(dailyTarget);
+  let html = `<table class="nurturer-day-totals-table">`;
 
-  const calMissing = formatMissing(calories, goalCalories, 'kcal');
-  const proMissing = formatMissing(protein, goalProtein, 'g');
-  const fatMissing = formatMissing(fat, goalFat, 'g');
-  const carbsMissing = formatMissing(carbs, goalCarbs, 'g');
+  for (const { name, unit, label } of NUTRITION_RENDER_TOTALS) {
+    const { span, pct, percent } = formatComponent(nurturerTotals[name], dailyTarget[name], unit);
+    const remain = formatMissing(nurturerTotals[name], dailyTarget[name], unit);
 
-  container.innerHTML = `
-    <table class="nurturer-day-totals-table">
-      <tr class="nurturer-day-totals-row">
-        <td class="nurturer-day-totals-label">Calories:</td>
-        <td class="nurturer-total-value">${cal.html}</td>
-        <td class="nurturer-total-value">${Math.round(cal.pct)}%</td>
-        <td class="nurturer-total-value">${calMissing}</td>
-      </tr>
-      <tr class="nurturer-day-totals-row">
-        <td class="nurturer-day-totals-label">Protein:</td>
-        <td class="nurturer-total-value">${pro.html}</td>
-        <td class="nurturer-total-value">${Math.round(pro.pct)}%</td>
-        <td class="nurturer-total-value">${proMissing}</td>
-      </tr>
-      <tr class="nurturer-day-totals-row">
-        <td class="nurturer-day-totals-label">Fat:</td>
-        <td class="nurturer-total-value">${fa.html}</td>
-        <td class="nurturer-total-value">${Math.round(fa.pct)}%</td>
-        <td class="nurturer-total-value">${fatMissing}</td>
-      </tr>
-      <tr class="nurturer-day-totals-row">
-        <td class="nurturer-day-totals-label">Carbs:</td>
-        <td class="nurturer-total-value">${ca.html}</td>
-        <td class="nurturer-total-value">${Math.round(ca.pct)}%</td>
-        <td class="nurturer-total-value">${carbsMissing}</td>
-      </tr>
-    </table>
-  `;
+    html += `
+<tr class="nurturer-day-totals-row">
+  <td class="nurturer-day-totals-label">${label}:</td>
+  <td class="nurturer-total-value">${span}</td>
+  <td class="nurturer-total-value">${percent}</td>
+  <td class="nurturer-total-value">${remain}</td>
+</tr>`;
+  }
+  html += `</table>`;
+  console.log(html);
+
+  container.innerHTML = html;
 }
 
 /**
@@ -112,22 +92,10 @@ class TotalsWidget extends WidgetType {
     }
     const frontmatter = this.plugin.app.metadataCache.getFileCache(file)?.frontmatter;
 
-    const result = parseMealFoodCodeBlock(content, frontmatter, this.plugin.foodDb);
-    const totals = result.daily_totals;
-
+    const totals = parseMealFoodCodeBlock(content, this.plugin.foodDb);
     const el = document.createElement('div');
     el.className = 'nurturer-day-totals';
-    renderDayTotals(
-      totals.nutritionTotal.calories,
-      totals.nutritionTotal.protein,
-      totals.nutritionTotal.fat,
-      totals.nutritionTotal.carbs,
-      this.plugin.settings.goalCalories,
-      this.plugin.settings.goalProtein,
-      this.plugin.settings.goalFat,
-      this.plugin.settings.goalCarbs,
-      el,
-    );
+    renderDayTotals(totals.nutritionTotal, this.plugin.settings.dailyTarget, el);
     return el;
   }
 

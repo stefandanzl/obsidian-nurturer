@@ -1,5 +1,6 @@
 import { Editor } from 'obsidian';
-import { CODE_BLOCK_NAMES, CODE_BLOCK_RE, GRAMS_NUMBER_RE } from './const';
+import { CODE_BLOCK_NAMES, CODE_BLOCK_RE, GRAMS_NUMBER_RE, PER_SERVING_DEFAULT } from './const';
+import { Unit } from './types';
 
 /** Convert kcal to kJ (1 kcal = 4.184 kJ) */
 export function kcalToKJ(kcal: number): number {
@@ -97,16 +98,26 @@ export function hslInterpolate(
 
 /**
  * Format a component line as "TOTAL / GOAL" with a color applied.
+ *
+ * @todo: add "kJ" too !
  */
 export function formatComponent(
   total: number,
   goal: number,
-  formatter: (v: number) => string,
-): { html: string; pct: number } {
-  const pct = goal > 0 ? (total / goal) * 100 : 0;
+  unit: Unit,
+): { span: string; pct: number; percent: string } {
+  const pct = goal > 0 ? Math.round((total / goal) * 100) : 0;
   const color = percentToColor(pct);
-  const html = `<span class="nurturer-total-value" style="color: ${color}">${formatter(total)} / ${formatter(goal)}</span>`;
-  return { html, pct };
+  let formatter = (v: number) => '';
+  if (unit === 'mass') {
+    formatter = formatGrams;
+  } else if (unit === 'energy') {
+    formatter = formatCalories;
+  }
+
+  const span = `<span class="nurturer-total-value" style="color: ${color}">${formatter(total)} / ${formatter(goal)}</span>`;
+  const percent = `${pct}%`;
+  return { span, pct, percent };
 }
 
 /**

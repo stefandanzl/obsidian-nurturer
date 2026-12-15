@@ -1,31 +1,32 @@
 import { App, PluginSettingTab, Setting } from 'obsidian';
 import NurturerPlugin from './main';
+import { EnergyUnit } from './types';
+
+export interface DailyTarget {
+  calories: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+}
 
 /**
  * Plugin settings — stored in Obsidian plugin data JSON.
  */
 export interface NurturerSettings {
-  /** Energy unit: 'kcal' or 'kJ' */
-  energyUnit: 'kcal' | 'kJ';
-  /** Daily calorie goal */
-  goalCalories: number;
-  /** Daily protein goal in grams */
-  goalProtein: number;
-  /** Daily fat goal in grams */
-  goalFat: number;
-  /** Daily carbs goal in grams */
-  goalCarbs: number;
-  /** Folder path where food notes are stored (relative to vault root) */
+  energyUnit: EnergyUnit;
+  dailyTarget: DailyTarget;
   foodNotesFolder: string;
 }
 
 /** Default settings values */
 export const DEFAULT_SETTINGS: NurturerSettings = {
   energyUnit: 'kcal',
-  goalCalories: 2000,
-  goalProtein: 100,
-  goalFat: 65,
-  goalCarbs: 250,
+  dailyTarget: {
+    calories: 2000,
+    protein: 100,
+    fat: 65,
+    carbs: 250,
+  },
   foodNotesFolder: '',
 };
 
@@ -67,11 +68,11 @@ export class NurturerSettingTab extends PluginSettingTab {
       .addText((text) =>
         text
           .setPlaceholder('2000')
-          .setValue(String(this.plugin.settings.goalCalories))
+          .setValue(String(this.plugin.settings.dailyTarget.calories))
           .onChange(async (value) => {
             const parsed = parseInt(value, 10);
             if (!isNaN(parsed)) {
-              this.plugin.settings.goalCalories = parsed;
+              this.plugin.settings.dailyTarget.calories = parsed;
               await this.plugin.saveSettings();
             }
           }),
@@ -84,11 +85,11 @@ export class NurturerSettingTab extends PluginSettingTab {
       .addText((text) =>
         text
           .setPlaceholder('100')
-          .setValue(String(this.plugin.settings.goalProtein))
+          .setValue(String(this.plugin.settings.dailyTarget.protein))
           .onChange(async (value) => {
             const parsed = parseInt(value, 10);
             if (!isNaN(parsed)) {
-              this.plugin.settings.goalProtein = parsed;
+              this.plugin.settings.dailyTarget.protein = parsed;
               await this.plugin.saveSettings();
             }
           }),
@@ -101,11 +102,11 @@ export class NurturerSettingTab extends PluginSettingTab {
       .addText((text) =>
         text
           .setPlaceholder('65')
-          .setValue(String(this.plugin.settings.goalFat))
+          .setValue(String(this.plugin.settings.dailyTarget.fat))
           .onChange(async (value) => {
             const parsed = parseInt(value, 10);
             if (!isNaN(parsed)) {
-              this.plugin.settings.goalFat = parsed;
+              this.plugin.settings.dailyTarget.fat = parsed;
               await this.plugin.saveSettings();
             }
           }),
@@ -118,11 +119,11 @@ export class NurturerSettingTab extends PluginSettingTab {
       .addText((text) =>
         text
           .setPlaceholder('250')
-          .setValue(String(this.plugin.settings.goalCarbs))
+          .setValue(String(this.plugin.settings.dailyTarget.carbs))
           .onChange(async (value) => {
             const parsed = parseInt(value, 10);
             if (!isNaN(parsed)) {
-              this.plugin.settings.goalCarbs = parsed;
+              this.plugin.settings.dailyTarget.carbs = parsed;
               await this.plugin.saveSettings();
             }
           }),

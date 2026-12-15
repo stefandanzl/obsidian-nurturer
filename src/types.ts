@@ -1,12 +1,6 @@
-export interface NutritionData {
-  calories: number;
-  protein: number;
-  carbs: number;
-  fat: number;
-  fiber: number;
-  sugar: number;
-  saturated_fat: number;
-}
+import { NUTRITION_DATA_ZERO } from './const';
+
+export type NutritionData = typeof NUTRITION_DATA_ZERO;
 
 export interface FoodItem {
   name: string;
@@ -21,16 +15,10 @@ export interface MealBlock {
   nutritionSum: NutritionData;
 }
 
-export interface DayTotal {
+export interface NurturerBlock {
   id: string;
   meals: MealBlock[];
   nutritionTotal: NutritionData;
-}
-
-export interface NutritionEntry {
-  id: string;
-  meals: MealBlock[];
-  daily_totals: DayTotal;
 }
 
 /**
@@ -43,7 +31,7 @@ export interface FoodFrontmatter {
   carbs?: number;
   fat?: number;
   fiber?: number;
-  sugar?: number;
+  sugars?: number;
   saturated_fat?: number;
   per_serving?: number;
   portion?: number;
@@ -58,3 +46,6 @@ export interface FoodDatabase {
 }
 
 export type Token = { from: number; to: number; cls: string; href?: string };
+
+export type EnergyUnit = 'kcal' | 'kJ';
+export type Unit = 'mass' | 'energy';
